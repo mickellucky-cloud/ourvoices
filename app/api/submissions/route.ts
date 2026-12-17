@@ -9,6 +9,7 @@ export const runtime = "nodejs";
 const MAX_THUMB = 150_000;
 const num = (v: unknown) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 ? n : NaN; };
 const thumb = (v: unknown) => (typeof v === "string" && v.startsWith("data:image/") && v.length <= MAX_THUMB ? v : null);
+const blobUrl = (v: unknown) => (typeof v === "string" && v.length < 400 && /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/evidence\/(video|photo)\/[a-f0-9]{64}\.[a-z0-9]{2,5}$/.test(v) ? v : null);
 const hash = (v: unknown) => (typeof v === "string" && /^[a-f0-9]{64}$/.test(v) ? v : null);
 
 export async function POST(req: Request) {
@@ -48,6 +49,13 @@ export async function POST(req: Request) {
     ? { votedFor: typeof sv.votedFor === "string" ? sv.votedFor.slice(0, 20) : null, experience: typeof sv.experience === "string" ? sv.experience.slice(0, 40) : null, issues: Array.isArray(sv.issues) ? sv.issues.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 60)) : [] }
     : null;
 
+  let ocrTallies: Record<string, number> | null = null;
+  if (body.ocrTallies && typeof body.ocrTallies === "object") {
+    ocrTallies = {};
+    for (const [k, v] of Object.entries(body.ocrTallies as Record<string, unknown>)) if (/^[A-Z]{1,5}$/.test(k) && Number.isFinite(num(v))) ocrTallies[k] = num(v);
+  }
+  const ocrConfidence = typeof body.ocrConfidence === "number" && Number.isFinite(body.ocrConfidence) ? Math.max(0, Math.min(100, Math.round(body.ocrConfidence))) : null;
+
   const result = await addSubmission({
     puCode,
     tier,
@@ -67,6 +75,10 @@ export async function POST(req: Request) {
     videoThumb: thumb(body.videoThumb),
     gps,
     survey,
+    ocrTallies,
+    ocrConfidence,
+    photoUrl: blobUrl(body.photoUrl),
+    videoUrl: blobUrl(body.videoUrl),
   });
   if (!result.ok) return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
   return NextResponse.json({ ...result, telegramVerified }, { status: 201 });

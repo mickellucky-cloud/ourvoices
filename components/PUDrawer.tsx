@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { PARTY_BY_ID, TIERS, type TierId } from "@/lib/data";
 import type { PUDetail } from "@/lib/store";
 import { PartyBadge, STATUS_META, StatusChip, fmt, pct } from "./ui";
+import { ShareActions } from "./ShareButtons";
 
 function Row({ k, v, mono }: { k: string; v: React.ReactNode; mono?: boolean }) {
   return (
@@ -73,6 +74,11 @@ export default function PUDrawer({ puId, tier, onClose, refreshKey }: { puId: st
                   </span>
                 )}
               </div>
+              {d.ocr.mismatched > 0 && (
+                <span className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-amber-400/12 px-2.5 py-1 text-[11px] font-semibold text-amber-300 ring-1 ring-amber-400/35">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />EC8A OCR Mismatch Flag · {d.ocr.mismatched} report{d.ocr.mismatched === 1 ? "" : "s"}
+                </span>
+              )}
               <p className="mt-2.5 text-[13px] leading-relaxed text-slate-300">{d.reason}</p>
               <div className="mt-3">
                 <div className="flex justify-between text-[11px] text-slate-500">
@@ -85,6 +91,14 @@ export default function PUDrawer({ puId, tier, onClose, refreshKey }: { puId: st
                   <div className="h-full rounded-full transition-all duration-700" style={{ width: Math.min(100, (d.leadingWeight / d.rules.quorumWeight) * 100) + "%", backgroundColor: STATUS_META[d.status].hex }} />
                 </div>
               </div>
+            </section>
+
+            <section className="rounded-2xl hairline bg-white/[0.02] p-4">
+              <div className="mb-2.5 flex items-center justify-between">
+                <p className="label-caps">Share Card · tamper-evident</p>
+                <a href={"/share/pu/" + d.pu.code.replace(/\//g, "-") + "?tier=" + tier} target="_blank" rel="noreferrer" className="text-[11px] text-slate-400 underline decoration-dotted hover:text-white">Proof page ↗</a>
+              </div>
+              <ShareActions scope="pu" id={d.pu.code} tier={tier} title={d.pu.name + " · " + d.pu.code} dense />
             </section>
 
             <section className="grid grid-cols-3 gap-2">
@@ -175,6 +189,38 @@ export default function PUDrawer({ puId, tier, onClose, refreshKey }: { puId: st
               )}
             </section>
 
+            {d.ocr.autoRead > 0 && d.ocr.mismatched === 0 && (
+              <section className="flex items-center gap-2 rounded-2xl bg-emerald-500/[0.06] px-4 py-3 text-[12px] text-emerald-200 ring-1 ring-emerald-400/20">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />Form EC8A OCR auto-read matched the typed counts on {d.ocr.autoRead} report{d.ocr.autoRead === 1 ? "" : "s"}.
+              </section>
+            )}
+
+            {d.ocr.flags.length > 0 && (
+              <section className="rounded-2xl bg-amber-400/[0.06] p-4 ring-1 ring-amber-400/30">
+                <div className="mb-2 flex items-center justify-between">
+                  <p className="label-caps !text-amber-300">EC8A OCR Mismatch Flag</p>
+                  <span className="text-[10.5px] tabular-nums text-amber-200/70">{d.ocr.mismatched} of {d.ocr.autoRead} auto-read</span>
+                </div>
+                <p className="mb-3 text-[11.5px] leading-relaxed text-amber-100/80">The numbers read from the uploaded Form EC8A photo differ from what the citizen typed. Compare against the sheet before trusting this report.</p>
+                {d.ocr.flags.map((f) => (
+                  <div key={f.submissionId} className="mb-2 overflow-hidden rounded-xl bg-black/20 ring-1 ring-white/[0.06] last:mb-0">
+                    <div className="grid grid-cols-4 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      <span>Party</span><span className="text-right">Typed</span><span className="text-right">EC8A OCR</span><span className="text-right">Δ</span>
+                    </div>
+                    {f.items.map((m) => (
+                      <div key={m.party} className="grid grid-cols-4 items-center px-3 py-1.5 text-[12px] tabular-nums hairline-t">
+                        <PartyBadge id={m.party} small />
+                        <span className="text-right text-white">{fmt(m.submitted)}</span>
+                        <span className="text-right text-amber-200">{fmt(m.ocr)}</span>
+                        <span className="text-right font-semibold text-amber-300">{m.submitted - m.ocr > 0 ? "+" : ""}{fmt(m.submitted - m.ocr)}</span>
+                      </div>
+                    ))}
+                    <p className="px-3 py-1.5 font-mono text-[9.5px] text-slate-500 hairline-t">{f.submissionId}{f.confidence != null ? " · OCR confidence " + f.confidence + "%" : ""}</p>
+                  </div>
+                ))}
+              </section>
+            )}
+
             {d.rivals.length > 0 && (
               <section className="rounded-2xl p-4 ring-1 ring-rose-500/25 bg-rose-500/[0.06]">
                 <p className="label-caps mb-2 !text-rose-300">Conflicting evidence clusters</p>
@@ -206,12 +252,14 @@ export default function PUDrawer({ puId, tier, onClose, refreshKey }: { puId: st
                       {e.hasVideo && <span className="rounded bg-emerald-400/10 px-1 text-emerald-300">VID</span>}
                       {e.hasPhoto && <span className="rounded bg-teal-300/10 px-1 text-teal-200">EC8A</span>}
                       {e.gpsMatch && <span className="rounded bg-sky-400/10 px-1 text-sky-300">GPS</span>}
+                      {e.ocrMismatch && <span className="rounded bg-amber-400/15 px-1 text-amber-300">OCR≠</span>}
+                      {(e.photoUrl || e.videoUrl) && <a href={(e.videoUrl ?? e.photoUrl) as string} target="_blank" rel="noreferrer" className="rounded bg-white/[0.06] px-1 text-slate-200 hover:text-white">full ↗</a>}
                       <span className="ml-auto font-semibold tabular-nums text-white">{e.weight}</span>
                     </div>
                   </div>
                 ))}
               </div>
-              <p className="mt-2 text-[10px] text-slate-600">Thumbnails of citizen uploads. Full-resolution media storage (Vercel Blob) plugs into lib/store.ts.</p>
+              <p className="mt-2 text-[10px] text-slate-600">Thumbnails of citizen uploads · full-resolution 10 s videos and Form EC8A photos are content-addressed (SHA-256) in Vercel Blob.</p>
             </section>
           </div>
         )}

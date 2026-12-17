@@ -43,6 +43,14 @@ export interface Submission {
   telegramVerified: boolean;
   seeded: boolean;
   createdAt: number;
+  /** Party counts auto-read from the Form EC8A photo (OCR), if the citizen used Auto-read. */
+  ocrTallies?: Record<string, number> | null;
+  ocrConfidence?: number | null;
+  ocrMismatch?: boolean;
+  ocrMismatches?: { party: string; submitted: number; ocr: number }[];
+  /** Full-resolution media in Vercel Blob (when configured). */
+  photoUrl?: string | null;
+  videoUrl?: string | null;
 }
 
 export function evidenceWeight(e: { hasVideo: boolean; hasPhoto: boolean; gpsMatch: boolean }): number {

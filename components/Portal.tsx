@@ -8,6 +8,10 @@ import type { LgaSummary, ResultsPayload, SurveySummary, Tally } from "@/lib/sto
 import type { ConsensusStatus } from "@/lib/consensus";
 import NigeriaMap, { ZoneGrid, type MapMode } from "./NigeriaMap";
 import PUDrawer from "./PUDrawer";
+import SpreadTracker from "./SpreadTracker";
+import ShareButton from "./ShareButtons";
+import { PulseStrip, WitnessQueue } from "./LiveOps";
+import type { PulsePayload } from "@/lib/pulse";
 import { CandidateAvatar, Emblem, PartyBadge, PartyLogo, Segmented, StatusChip, fmt, pct } from "./ui";
 
 const BOT_URL = "https://t.me/Ourvotesmustcount_bot";
@@ -267,6 +271,7 @@ export default function Portal() {
   const [now, setNow] = useState(Date.now());
   const [error, setError] = useState(false);
   const [partyOpen, setPartyOpen] = useState<string | null>(null);
+  const [pulse, setPulse] = useState<PulsePayload | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -284,6 +289,13 @@ export default function Portal() {
     return () => clearInterval(id);
   }, [load]);
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
+  useEffect(() => {
+    let alive = true;
+    const lp = () => fetch("/api/pulse", { cache: "no-store" }).then((r) => r.json()).then((j: PulsePayload) => alive && setPulse(j)).catch(() => {});
+    lp();
+    const id = setInterval(lp, 8000);
+    return () => { alive = false; clearInterval(id); };
+  }, []);
   useEffect(() => setConstituency(null), [tier, stateCode]);
 
   const n = data?.national;
@@ -302,7 +314,7 @@ export default function Portal() {
             <Emblem size={34} />
             <div className="hidden min-w-0 sm:block">
               <p className="display text-[16px] leading-tight text-white">weRev</p>
-              <p className="flex items-center gap-1.5 font-mono text-[9.5px] tracking-[0.12em] text-emerald-300/90">
+              <p suppressHydrationWarning className="flex items-center gap-1.5 font-mono text-[9.5px] tracking-[0.12em] text-emerald-300/90">
                 <span className={"live-dot h-1.5 w-1.5 rounded-full " + (error ? "bg-rose-500" : "bg-emerald-400")} />
                 {error ? "RECONNECTING" : data ? "LIVE · T−" + ago(data.updatedAt, now) : "SYNCING"}
               </p>
@@ -311,7 +323,8 @@ export default function Portal() {
           <div className="mx-auto hidden min-w-0 lg:block">
             <Segmented value={tier} onChange={setTier} options={TIERS.map((t) => ({ id: t.id, label: t.label }))} />
           </div>
-          <a href={BOT_URL} target="_blank" rel="noreferrer" className="cta press ml-auto flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-[13px] font-semibold lg:ml-0">
+          <ShareButton scope="national" id="NG" tier={tier} title={"Nigeria · " + tierInfo.label} label="Share" className="ml-auto hidden sm:block lg:ml-0" />
+          <a href={BOT_URL} target="_blank" rel="noreferrer" className="cta press ml-auto flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-[13px] font-semibold sm:ml-0">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M21.9 4.6 18.7 19.7c-.2 1.1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.4l-4.8-1.5c-1-.3-1.1-1 .2-1.5L20.5 3.1c.9-.3 1.6.2 1.4 1.5z" /></svg>
             Open @Ourvotesmustcount_bot
           </a>
@@ -345,8 +358,8 @@ export default function Portal() {
                 <div key={k} className="flex flex-col justify-between rounded-[24px] glass p-5">
                   <p className="label-caps">{k}</p>
                   <div className="mt-3">
-                    <p className="display text-[44px] leading-none tabular-nums text-white">{c.d}<span className="ml-1.5 text-[14px] font-medium tracking-normal text-slate-500">days</span></p>
-                    <p className="mt-1.5 font-mono text-[12px] tabular-nums text-slate-400">{String(c.h).padStart(2, "0")}h {String(c.m).padStart(2, "0")}m</p>
+                    <p suppressHydrationWarning className="display text-[44px] leading-none tabular-nums text-white">{c.d}<span className="ml-1.5 text-[14px] font-medium tracking-normal text-slate-500">days</span></p>
+                    <p suppressHydrationWarning className="mt-1.5 font-mono text-[12px] tabular-nums text-slate-400">{String(c.h).padStart(2, "0")}h {String(c.m).padStart(2, "0")}m</p>
                   </div>
                   <p className="mt-3 text-[11.5px] tabular-nums text-slate-500">{new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</p>
                 </div>
@@ -371,15 +384,21 @@ export default function Portal() {
           ))}
         </section>
 
+        <PulseStrip pulse={pulse} stateCode={stateCode} mapPulse={mode === "pulse"} onMapPulse={() => setMode(mode === "pulse" ? "coverage" : "pulse")} />
+
         {/* Balanced command center */}
         <div className="grid gap-4 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-7">
             <Panel kicker={"Geospatial · " + tierInfo.label} title="Nigeria · 36 States + FCT" bodyClass="px-5 pb-5 pt-4"
-              right={<Segmented size="sm" value={mode} onChange={setMode} options={[{ id: "coverage", label: "Reporting" }, { id: "leader", label: "Leading party" }]} />}>
-              {data ? <NigeriaMap states={data.states} selected={stateCode} onSelect={(c) => setStateCode(c === stateCode ? null : c)} mode={mode} zone={zone} /> : <div className="aspect-[5/4] animate-pulse rounded-[18px] bg-white/[0.03]" />}
+              right={<Segmented size="sm" value={mode} onChange={setMode} options={[{ id: "coverage", label: "Vote Tallies" }, { id: "leader", label: "Leading" }, { id: "pulse", label: "Election Pulse" }]} />}>
+              {data ? <NigeriaMap states={data.states} selected={stateCode} onSelect={(c) => setStateCode(c === stateCode ? null : c)} mode={mode} zone={zone} pulse={pulse?.byState} tier={tier} /> : <div className="aspect-[5/4] animate-pulse rounded-[18px] bg-white/[0.03]" />}
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
-                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-[#172233] ring-1 ring-slate-400/40" />Awaiting reports</span>
-                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-[#22c55e]" />Reporting</span>
+                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-[#172233] ring-1 ring-slate-400/40" />{mode === "pulse" ? "No pulse yet" : "Awaiting reports"}</span>
+                {mode === "pulse" ? (<>
+                  <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-[#38bdf8]" />Active</span>
+                  <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-[#f59e0b]" />BVAS / late materials</span>
+                  <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-[#f43f5e]" />Incident</span>
+                </>) : <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-[#22c55e]" />Reporting</span>}
                 <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-[#10b981] shadow-[0_0_8px_#10b981]" />Selected</span>
                 <span className="ml-auto">Drag to pan when zoomed · tap a state to drill down</span>
               </div>
@@ -401,6 +420,26 @@ export default function Portal() {
                 {sel && <button onClick={() => setStateCode(null)} className="glide shrink-0 rounded-full bg-white/[0.08] px-3 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-white/[0.14]">← National</button>}
               </div>
               {scope && data ? <RaceBoard race={data.race} t={scope} onConstituency={(c) => setConstituency(c || null)} /> : <div className="m-5 h-72 animate-pulse rounded-[14px] bg-white/[0.03]" />}
+            </section>
+          </div>
+        </div>
+
+        {/* Constitutional spread + witness queue */}
+        <div className="grid gap-4 lg:grid-cols-12">
+          <Panel className="lg:col-span-7" kicker={"Constitutional 25% spread · " + (tier === "governorship" ? (sel ? sel.name + " · ⌈⅔ of LGAs⌉" : "⅔ of LGAs") : "24 of 36 states + FCT")} title="Spread Tracker"
+            right={data?.spread && <span className={"rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider " + (data.spread.totalValid ? "bg-emerald-400/10 text-emerald-300" : "bg-white/[0.06] text-slate-400")}>{data.spread.totalValid ? "Live" : "Awaiting reports"}</span>}>
+            {data ? <SpreadTracker spread={data.spread} tier={tier} race={data.race} stateCode={stateCode} onPickState={(c) => setStateCode(c)} onTier={setTier} /> : <div className="h-72 animate-pulse rounded-[14px] bg-white/[0.03]" />}
+          </Panel>
+          <div className="relative lg:col-span-5">
+            <section className="flex max-h-[640px] min-h-[420px] flex-col rounded-[24px] glass lg:absolute lg:inset-0 lg:max-h-none lg:min-h-0">
+              <div className="flex items-start justify-between gap-2 px-5 pb-3 pt-5">
+                <div className="min-w-0">
+                  <p className="label-caps">Needs a second witness · live queue</p>
+                  <h2 className="display mt-0.5 truncate text-[17px] text-white">{(sel ? sel.name : "Nationwide") + " · " + tierInfo.label}</h2>
+                </div>
+                <span className="shrink-0 rounded-full bg-amber-400/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-amber-300">Corroborate</span>
+              </div>
+              <WitnessQueue tier={tier} stateCode={stateCode} onOpenPU={setPu} />
             </section>
           </div>
         </div>

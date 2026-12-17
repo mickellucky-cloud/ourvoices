@@ -2,6 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { parseEc8a } from "@/lib/ec8a-parser";
+import { PULSE_BY_ID, PULSE_TAGS, emptyPulseCounts, type PulseCounts, type PulsePayload, type PulseTag } from "@/lib/pulse";
+import type { WitnessItem } from "@/lib/store";
+import { ShareActions } from "./ShareButtons";
+import { WitnessBadge } from "./LiveOps";
 import { PARTIES, PARTY_BY_ID, STATES, TIERS, titleCase, type TierId } from "@/lib/data";
 import type { Race } from "@/lib/candidates";
 import type { ConsensusStatus } from "@/lib/consensus";
@@ -9,7 +14,7 @@ import { Emblem, PartyBadge, PartyLogo, Portrait, Ring, STATUS_META, StatusChip,
 
 interface TgWebApp {
   initData: string;
-  initDataUnsafe: { user?: { id: number; first_name?: string; username?: string } };
+  initDataUnsafe: { user?: { id: number; first_name?: string; username?: string }; start_param?: string };
   ready: () => void;
   expand: () => void;
   setHeaderColor?: (c: string) => void;
@@ -34,6 +39,8 @@ interface SubmitResponse {
   evidenceBacked: boolean;
   gpsDistanceKm: number | null;
   duplicateMedia: boolean;
+  ocrMismatch: boolean;
+  ocrMismatches: { party: string; submitted: number; ocr: number }[];
   matchingCitizens: number;
   pu: { code: string; name: string; ward: string; lga: string; state: string };
   race: string;
@@ -45,6 +52,46 @@ interface Media {
   thumb: string | null;
   seconds: number | null;
   name: string;
+  url: string | null;
+  uploading: boolean;
+}
+
+interface OcrState { status: "running" | "done" | "error"; progress: number; tallies: Record<string, number>; confidence: number; level: "high" | "medium" | "low"; found: number; expected: number; sumMatchesValid: boolean | null; message?: string }
+
+/** Content-addressed upload of evidence to Vercel Blob (client upload, no 4.5 MB function limit). */
+async function uploadEvidence(file: File, kind: "video" | "photo", hash: string): Promise<string | null> {
+  if (!hash) return null;
+  try {
+    const st = (await fetch("/api/upload").then((r) => r.json())) as { blob: string };
+    if (st.blob !== "vercel-blob") return null;
+    const ext = (file.name.split(".").pop() || (kind === "video" ? "mp4" : "jpg")).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || (kind === "video" ? "mp4" : "jpg");
+    const { upload } = await import("@vercel/blob/client");
+    const b = await upload("evidence/" + kind + "/" + hash + "." + (ext.length < 2 ? "bin" : ext), file, { access: "public", handleUploadUrl: "/api/upload", contentType: file.type || undefined });
+    return b.url;
+  } catch {
+    return null;
+  }
+}
+
+/** Downscale big phone photos before OCR (faster, steadier on low-end Android). */
+function ocrImage(file: File): Promise<Blob | File> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * scale);
+      c.height = Math.round(img.naturalHeight * scale);
+      const ctx = c.getContext("2d");
+      if (!ctx) { resolve(file); return; }
+      ctx.filter = "grayscale(1) contrast(1.25)";
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob((b) => { resolve(b ?? file); URL.revokeObjectURL(url); }, "image/png");
+    };
+    img.onerror = () => resolve(file);
+    img.src = url;
+  });
 }
 
 async function sha256(file: File): Promise<string> {
@@ -181,6 +228,14 @@ export default function MiniApp() {
   const [issues, setIssues] = useState<string[]>([]);
   const [result, setResult] = useState<SubmitResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<"report" | "pulse">("report");
+  const [witness, setWitness] = useState<{ src: "gps" | "state"; items: WitnessItem[]; counts: { disputed: number; pending_verification: number; unreported?: number }; radiusKm: number } | null>(null);
+  const [radius, setRadius] = useState(2);
+  const [wAll, setWAll] = useState(false);
+  const [ocr, setOcr] = useState<OcrState | null>(null);
+  const [pulseNote, setPulseNote] = useState("");
+  const [pulseMsg, setPulseMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [puPulse, setPuPulse] = useState<PulseCounts>(emptyPulseCounts());
 
   useEffect(() => {
     const w = window.Telegram?.WebApp;
@@ -189,6 +244,11 @@ export default function MiniApp() {
       w.expand();
       try { w.setHeaderColor?.("#07090D"); w.setBackgroundColor?.("#07090D"); } catch {}
       setTg(w);
+    }
+    const sp = new URLSearchParams(window.location.search).get("pu") ?? (w?.initDataUnsafe.start_param?.startsWith("pu_") ? w.initDataUnsafe.start_param.slice(3).replace(/-/g, "/") : null);
+    if (sp && /^\d{2}\/\d{2}\/\d{2}\/\d{3}$/.test(sp)) {
+      const s0 = STATES.find((x) => x.inecId === Number(sp.slice(0, 2)));
+      if (s0) { const [, l, wd] = sp.split("/"); setPending({ l, w: wd, p: sp }); setStateCode(s0.code); }
     }
     fetch("/api/inec/directory").then((r) => r.json()).then((j: { totals: { lgas: number; wards: number; pollingUnits: number }; states: { code: string; lgas: number; wards: number; pollingUnits: number }[] }) => { setTotals(j.totals); setStateCounts(Object.fromEntries(j.states.map((s) => [s.code, s]))); }).catch(() => setError("Could not reach the INEC directory. Check your connection."));
   }, []);
@@ -222,6 +282,29 @@ export default function MiniApp() {
   }, [wardCode]);
 
   useEffect(() => { setConstituency(""); }, [tier, stateCode]);
+
+  // "Needs a Second Witness" radar: GPS-centred when locked, otherwise the selected state's queue.
+  useEffect(() => {
+    let alive = true;
+    if (gps) {
+      fetch("/api/witness/nearby?lat=" + gps.lat + "&lng=" + gps.lng + "&radiusKm=" + radius + "&tier=" + tier, { cache: "no-store" })
+        .then((r) => r.json())
+        .then((j: { results: WitnessItem[]; counts: { disputed: number; pending_verification: number; unreported: number }; radiusKm: number }) => alive && j.results && setWitness({ src: "gps", items: j.results, counts: j.counts, radiusKm: j.radiusKm }))
+        .catch(() => {});
+    } else if (stateCode) {
+      fetch("/api/witness/queue?tier=" + tier + "&state=" + stateCode, { cache: "no-store" })
+        .then((r) => r.json())
+        .then((j: { results: WitnessItem[]; counts: { disputed: number; pending_verification: number } }) => alive && j.results && setWitness({ src: "state", items: j.results, counts: j.counts, radiusKm: 0 }))
+        .catch(() => {});
+    } else setWitness(null);
+    return () => { alive = false; };
+  }, [gps, stateCode, radius, tier, result]);
+
+  useEffect(() => {
+    setPulseMsg(null);
+    if (!puCode) { setPuPulse(emptyPulseCounts()); return; }
+    fetch("/api/pulse?pu=" + encodeURIComponent(puCode), { cache: "no-store" }).then((r) => r.json()).then((j: PulsePayload) => setPuPulse(j.scope.counts)).catch(() => {});
+  }, [puCode]);
   useEffect(() => {
     setRace(null);
     if (!stateCode && tier !== "presidential") return;
@@ -305,15 +388,61 @@ export default function MiniApp() {
     if (!file) return;
     setBusy("Processing video…");
     const [hash, info] = await Promise.all([sha256(file), videoInfo(file)]);
-    setVideo({ hash, thumb: info.thumb, seconds: info.seconds, name: file.name });
+    setVideo({ hash, thumb: info.thumb, seconds: info.seconds, name: file.name, url: null, uploading: true });
     setBusy(null); haptic("light");
+    const url = await uploadEvidence(file, "video", hash);
+    setVideo((v) => (v && v.hash === hash ? { ...v, url, uploading: false } : v));
   }
   async function onPhoto(file: File | undefined) {
     if (!file) return;
     setBusy("Processing photo…");
     const [hash, thumb] = await Promise.all([sha256(file), imageThumb(file)]);
-    setPhoto({ hash, thumb, seconds: null, name: file.name });
+    setPhoto({ hash, thumb, seconds: null, name: file.name, url: null, uploading: true });
     setBusy(null); haptic("light");
+    const url = await uploadEvidence(file, "photo", hash);
+    setPhoto((v) => (v && v.hash === hash ? { ...v, url, uploading: false } : v));
+  }
+
+  async function autoRead(file: File | undefined) {
+    if (!file) return;
+    if (!ballot.length) { setError("Choose the election first so weRev knows which parties are on the ballot."); return; }
+    void onPhoto(file); // the EC8A photo also counts as proof (+40)
+    setOcr({ status: "running", progress: 0, tallies: {}, confidence: 0, level: "low", found: 0, expected: ballot.length, sumMatchesValid: null });
+    try {
+      const [{ recognize }, img] = await Promise.all([import("tesseract.js"), ocrImage(file)]);
+      const res = await recognize(img, "eng", { logger: (m: { status: string; progress: number }) => { if (m.status === "recognizing text") setOcr((o) => (o ? { ...o, progress: m.progress } : o)); } });
+      const parsed = parseEc8a(res.data.text, ballot, res.data.confidence);
+      const tallies: Record<string, number> = {};
+      for (const p of ballot) if (parsed.tallies[p] != null) tallies[p] = parsed.tallies[p];
+      if (Object.keys(tallies).length) setVotes((v) => { const n = { ...v }; for (const [p, x] of Object.entries(tallies)) n[p] = String(x); return n; });
+      if (parsed.accredited != null) setAccredited((a) => a || String(parsed.accredited));
+      if (parsed.valid != null) setValid((a) => a || String(parsed.valid));
+      if (parsed.rejected != null) setRejected((a) => a || String(parsed.rejected));
+      setOcr({ status: "done", progress: 1, tallies, confidence: parsed.confidence, level: parsed.level, found: Object.keys(tallies).length, expected: ballot.length, sumMatchesValid: parsed.sumMatchesValid, message: Object.keys(tallies).length ? undefined : "No party rows recognised — retake the photo flat, in good light, or type the figures." });
+      haptic(Object.keys(tallies).length ? "success" : "error");
+    } catch {
+      setOcr({ status: "error", progress: 0, tallies: {}, confidence: 0, level: "low", found: 0, expected: ballot.length, sumMatchesValid: null, message: "OCR could not run on this device. Type the figures from the sheet." });
+    }
+  }
+
+  async function sendPulse(tag: PulseTag) {
+    if (!pu) return;
+    setPulseMsg(null);
+    try {
+      const r = await fetch("/api/pulse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ puCode: pu.code, tag, note: pulseNote || null, gps, initData: tg?.initData ?? "", telegramUserId: tg?.initDataUnsafe.user?.id, deviceId: deviceId() }) });
+      const j = (await r.json()) as { ok: boolean; error?: string; pulse?: { gpsMatch: boolean } };
+      if (!r.ok || !j.ok) throw new Error(j.error || "Could not log pulse");
+      setPuPulse((c) => ({ ...c, [tag]: c[tag] + 1 }));
+      setPulseMsg({ ok: true, text: "Logged “" + PULSE_BY_ID[tag].label + "” at " + pu.name + (j.pulse?.gpsMatch ? " · GPS verified" : "") });
+      setPulseNote("");
+      haptic("success");
+    } catch (e) { setPulseMsg({ ok: false, text: (e as Error).message }); haptic("error"); }
+  }
+
+  function corroborate(it: WitnessItem) {
+    choose({ code: it.code, name: it.name, stateCode: it.stateCode, lga: it.lga, ward: it.ward, distanceKm: (it.distanceM ?? 0) / 1000 });
+    setMode("report"); setStep(1);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
   function bump(id: string, d: number) {
     const cur = Math.max(0, Math.floor(Number(votes[id] || 0)));
@@ -334,6 +463,8 @@ export default function MiniApp() {
         videoSeconds: video?.seconds ?? null, videoHash: video?.hash || null, photoHash: photo?.hash || null,
         videoThumb: video?.thumb ?? null, photoThumb: photo?.thumb ?? null,
         gps, survey: surveyOn ? { votedFor, experience, issues } : null,
+        ocrTallies: ocr?.status === "done" && ocr.found > 0 ? ocr.tallies : null, ocrConfidence: ocr?.status === "done" ? ocr.confidence : null,
+        photoUrl: photo?.url ?? null, videoUrl: video?.url ?? null,
       };
       const r = await fetch("/api/submissions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const j = (await r.json()) as SubmitResponse;
@@ -343,7 +474,7 @@ export default function MiniApp() {
     } catch (e) { setError((e as Error).message); haptic("error"); } finally { setBusy(null); }
   }
 
-  function again() { setVideo(null); setPhoto(null); setResult(null); setError(null); setVotes({}); setStep(1); }
+  function again() { setVideo(null); setPhoto(null); setResult(null); setError(null); setVotes({}); setOcr(null); setStep(1); }
 
   const sel = "w-full appearance-none rounded-2xl bg-white/[0.05] px-4 py-3.5 text-[15px] text-white outline-none hairline transition focus:bg-white/[0.08] disabled:text-slate-600";
   const numIn = "w-full bg-transparent text-center text-[22px] font-semibold tabular-nums text-white outline-none placeholder:text-slate-600";
@@ -375,19 +506,28 @@ export default function MiniApp() {
           </div>
           <Link href="/" className="glide press rounded-full bg-white/[0.07] px-3 py-1.5 text-[12px] font-medium text-slate-200 hairline">Live results</Link>
         </div>
-        <div className="relative mt-3 grid grid-cols-4 rounded-full bg-white/[0.05] p-1 hairline">
+        <div className="relative mt-3 grid grid-cols-2 rounded-[14px] bg-white/[0.05] p-1 hairline">
+          <span className="glide absolute bottom-1 top-1 rounded-[10px] bg-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]" style={{ left: mode === "pulse" ? "4px" : "calc(50% + 2px)", width: "calc(50% - 6px)" }} />
+          {([["pulse", "Election Pulse", "8 AM – 2:30 PM"], ["report", "Report Result", "Form EC8A"]] as const).map(([id, label, sub]) => (
+            <button key={id} onClick={() => { setMode(id); haptic("select"); }} className={"relative z-10 py-1.5 text-center " + (mode === id ? "text-white" : "text-slate-400")}>
+              <span className="block text-[13px] font-semibold">{label}</span>
+              <span className={"block text-[9.5px] font-medium tracking-wide " + (mode === id ? (id === "pulse" ? "text-sky-300" : "text-emerald-300") : "text-slate-500")}>{sub}</span>
+            </button>
+          ))}
+        </div>
+        {mode === "report" && <div className="relative mt-2 grid grid-cols-4 rounded-full bg-white/[0.05] p-1 hairline">
           <span className="glide absolute bottom-1 top-1 rounded-full bg-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]" style={{ left: "calc(" + (step - 1) * 25 + "% + 4px)", width: "calc(25% - 8px)" }} />
           {STEPS.map((s, i) => (
             <span key={s} className={"relative z-10 py-1 text-center text-[11.5px] font-medium " + (i + 1 === step ? "text-white" : i + 1 < step ? "text-emerald-300" : "text-slate-500")}>{i + 1 < step ? "✓ " : ""}{s}</span>
           ))}
-        </div>
+        </div>}
       </header>
 
       <main className="space-y-3 px-4 pt-4">
-        {step === 1 && (
+        {(step === 1 || mode === "pulse") && (
           <section className="space-y-3 rise">
             <div className="px-1">
-              <h2 className="display text-[26px] leading-tight text-white">Your polling unit</h2>
+              <h2 className="display text-[26px] leading-tight text-white">{mode === "pulse" ? "Election-Day Pulse" : "Your polling unit"}</h2>
               <p className="mt-0.5 text-[12.5px] tabular-nums text-slate-400">INEC directory · {totals ? fmt(totals.pollingUnits) + " PUs · " + fmt(totals.wards) + " wards · " + fmt(totals.lgas) + " LGAs" : "loading…"}</p>
             </div>
 
@@ -419,6 +559,43 @@ export default function MiniApp() {
                 </div>
               )}
             </Card>
+
+            {witness && (
+              <Card className="p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 text-[15px] font-semibold text-white"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-400/15 text-[10px] font-bold text-amber-200 ring-1 ring-amber-300/40">2×</span>Needs a Second Witness</p>
+                    <p className="mt-0.5 text-[11.5px] tabular-nums text-slate-400">
+                      {witness.src === "gps"
+                        ? fmt(witness.counts.disputed) + " disputed · " + fmt(witness.counts.pending_verification) + " single-witness · " + fmt(witness.counts.unreported ?? 0) + " unreported within " + witness.radiusKm + " km"
+                        : fmt(witness.counts.disputed) + " disputed · " + fmt(witness.counts.pending_verification) + " single-witness in " + (st?.name ?? "this state")}
+                    </p>
+                  </div>
+                  {witness.src === "gps" && (
+                    <div className="flex shrink-0 rounded-full bg-white/[0.05] p-0.5 hairline">
+                      {[2, 5].map((km) => <button key={km} onClick={() => setRadius(km)} className={"glide rounded-full px-2.5 py-1 text-[11px] font-semibold " + (radius === km ? "bg-white/[0.14] text-white" : "text-slate-400")}>{km} km</button>)}
+                    </div>
+                  )}
+                </div>
+                {witness.items.length === 0 ? (
+                  <p className="mt-3 rounded-[14px] card-inset px-3 py-2.5 text-[12px] leading-relaxed text-slate-400">{witness.src === "gps" ? "Every polling unit around you is verified. Thank you!" : "0 polling units in " + (st?.name ?? "this state") + " need a second witness yet. Lock GPS to see unreported PUs near you."}</p>
+                ) : (
+                  <div className="sep mt-3 overflow-hidden rounded-[14px] card-inset">
+                    {(wAll ? witness.items.slice(0, 15) : witness.items.slice(0, 4)).map((it) => (
+                      <div key={it.code} className={"flex items-center gap-2.5 px-3 py-2.5 " + (puCode === it.code ? "bg-emerald-500/10" : "")}>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5"><WitnessBadge status={it.status} />{it.distanceM != null && <span className="font-mono text-[10.5px] tabular-nums text-slate-400">{it.distanceM < 1000 ? it.distanceM + " m" : (it.distanceM / 1000).toFixed(1) + " km"}</span>}</div>
+                          <p className="mt-0.5 truncate text-[12.5px] font-medium text-white">{it.name}</p>
+                          <p className="truncate font-mono text-[10px] text-slate-500">{it.code} · {titleCase(it.ward)}</p>
+                        </div>
+                        <button onClick={() => corroborate(it)} className={"press shrink-0 rounded-full px-3 py-2 text-[11.5px] font-semibold " + (it.status === "unreported" ? "bg-white/[0.08] text-white hairline" : "cta")}>{it.status === "unreported" ? "Report this PU" : "Corroborate this PU"}</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {witness.items.length > 4 && <button onClick={() => setWAll(!wAll)} className="mt-2 w-full text-center text-[11.5px] text-slate-400">{wAll ? "Show fewer" : "Show " + Math.min(15, witness.items.length) + " nearest"}</button>}
+              </Card>
+            )}
 
             <div>
               <p className="label-caps mb-1.5 px-1">Quick state</p>
@@ -468,7 +645,7 @@ export default function MiniApp() {
                   <p className="truncate font-mono text-[10.5px] tabular-nums text-slate-400">{pu.code} · {st.name}{gpsDist != null ? " · " + (gpsDist < 1 ? Math.round(gpsDist * 1000) + " m" : gpsDist.toFixed(1) + " km") : ""}</p>
                 </div>
               </div>
-            ) : (
+            ) : mode === "pulse" ? null : (
               <div className="grid grid-cols-3 gap-2">
                 {[["1", "Locate PU"], ["2", "Enter count"], ["3", "Add proof"]].map(([k, v]) => (
                   <div key={k} className="card-inset px-3 py-2.5">
@@ -481,7 +658,29 @@ export default function MiniApp() {
           </section>
         )}
 
-        {step === 2 && (
+        {mode === "pulse" && (
+          <Card className="relative overflow-hidden p-4">
+            <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-sky-500/15 blur-2xl" />
+            <p className="text-[15px] font-semibold text-white">{pu ? "Log a pulse · 2 seconds" : "Select your polling unit to log a pulse"}</p>
+            <p className="text-[11.5px] leading-snug text-slate-400">Structured signals from 8:00 AM to 2:30 PM WAT, before counting starts. One tap per signal every 30 min.</p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {PULSE_TAGS.map((t) => (
+                <button key={t.id} disabled={!pu} onClick={() => sendPulse(t.id)} className="glide press flex items-center gap-2.5 rounded-[14px] card-inset px-3 py-3 text-left disabled:opacity-40">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-bold" style={{ backgroundColor: t.tone + "26", color: t.tone, boxShadow: "inset 0 0 0 1px " + t.tone + "55" }}>{t.icon}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12.5px] font-semibold text-white">{t.label}</span>
+                    <span className="block text-[10.5px] tabular-nums text-slate-500">{fmt(puPulse[t.id])} at this PU</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+            <input value={pulseNote} onChange={(e) => setPulseNote(e.target.value.slice(0, 140))} disabled={!pu} placeholder="Optional short note (e.g. 'BVAS restarted at 9:10')" className="mt-2.5 w-full rounded-full bg-white/[0.05] px-4 py-2.5 text-[13px] text-white outline-none hairline placeholder:text-slate-500 disabled:opacity-40" />
+            {pulseMsg && <p className={"mt-2.5 rounded-[12px] px-3 py-2 text-[12px] " + (pulseMsg.ok ? "bg-emerald-500/10 text-emerald-200 ring-1 ring-emerald-400/25" : "bg-rose-500/10 text-rose-200 ring-1 ring-rose-500/25")}>{pulseMsg.text}</p>}
+            {pu && <button onClick={() => { setMode("report"); setStep(1); }} className="mt-2.5 w-full text-center text-[12px] text-slate-400">Counting finished? Switch to Report Result (EC8A) →</button>}
+          </Card>
+        )}
+
+        {mode === "report" && step === 2 && (
           <section className="space-y-3 rise">
             <div>
               <h2 className="text-[24px] font-semibold tracking-tight text-white">Announced result</h2>
@@ -507,6 +706,34 @@ export default function MiniApp() {
             )}
             {race && ballot.length > 0 && (
               <>
+                <Card className="relative overflow-hidden p-4">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-teal-400/15 text-[18px] ring-1 ring-teal-300/30">📄</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[14px] font-semibold text-white">Auto-read EC8A photo</p>
+                      <p className="text-[11.5px] leading-snug text-slate-400">Snap the posted result sheet — weRev reads each party&apos;s figure on-device for you to confirm.</p>
+                    </div>
+                  </div>
+                  {ocr?.status === "running" ? (
+                    <div className="mt-3">
+                      <div className="flex justify-between text-[11px] text-slate-400"><span>Reading Form EC8A…</span><span className="tabular-nums">{Math.round(ocr.progress * 100)}%</span></div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/[0.06]"><div className="glide h-full rounded-full bg-teal-300" style={{ width: Math.max(4, ocr.progress * 100) + "%" }} /></div>
+                    </div>
+                  ) : (
+                    <label className="cta press mt-3 block w-full cursor-pointer rounded-full py-2.5 text-center text-[14px] font-semibold">
+                      {ocr ? "Re-scan EC8A photo" : "Auto-read EC8A photo"}
+                      <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => autoRead(e.target.files?.[0])} />
+                    </label>
+                  )}
+                  {ocr?.status === "done" && ocr.found > 0 && (
+                    <div className="mt-3 flex items-center gap-2 text-[11.5px]">
+                      <span className={"rounded-full px-2 py-0.5 font-semibold ring-1 " + (ocr.level === "high" ? "bg-emerald-500/12 text-emerald-300 ring-emerald-400/30" : ocr.level === "medium" ? "bg-amber-500/12 text-amber-300 ring-amber-400/30" : "bg-rose-500/12 text-rose-300 ring-rose-400/30")}>{ocr.level === "high" ? "High" : ocr.level === "medium" ? "Medium" : "Low"} confidence · {ocr.confidence}%</span>
+                      <span className="text-slate-400">Read {ocr.found}/{ocr.expected} parties · review every row</span>
+                    </div>
+                  )}
+                  {ocr?.status === "done" && ocr.sumMatchesValid === false && <p className="mt-2 text-[11.5px] text-amber-300">The sheet&apos;s party figures don&apos;t add up to its valid-votes line — check carefully.</p>}
+                  {ocr?.message && <p className="mt-2 text-[11.5px] text-amber-300">{ocr.message}</p>}
+                </Card>
                 <p className="px-1 text-[11px] text-slate-500">{race.label} · {ballot.length} parties on the {race.status === "siec" ? "SIEC" : "INEC"} ballot</p>
                 <Card className="sep overflow-hidden">
                   {ballot.map((pid) => {
@@ -517,6 +744,7 @@ export default function MiniApp() {
                         <div className="min-w-0 flex-1">
                           <p className="text-[13px] font-semibold text-white">{pid}</p>
                           <p className="truncate text-[11px] text-slate-400">{c ? (c.name ? titleCase(c.name) : "Court order · name not listed") : PARTY_BY_ID[pid]?.name}</p>
+                          {ocr?.status === "done" && ocr.tallies[pid] != null && (String(ocr.tallies[pid]) === (votes[pid] ?? "") ? <p className="text-[10px] font-medium text-emerald-300">EC8A ✓ {fmt(ocr.tallies[pid])}</p> : <p className="text-[10px] font-semibold text-amber-300">EC8A reads {fmt(ocr.tallies[pid])}</p>)}
                         </div>
                         <div className="flex items-center gap-1">
                           <button onClick={() => bump(pid, -1)} className="h-9 w-9 rounded-full bg-white/[0.06] text-[18px] text-slate-300 active:scale-90">−</button>
@@ -545,7 +773,7 @@ export default function MiniApp() {
           </section>
         )}
 
-        {step === 3 && (
+        {mode === "report" && step === 3 && (
           <section className="space-y-3 rise">
             <div>
               <h2 className="text-[24px] font-semibold tracking-tight text-white">Proof</h2>
@@ -572,6 +800,9 @@ export default function MiniApp() {
                 <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => onPhoto(e.target.files?.[0])} />
               </label>
             </div>
+            {(video || photo) && (
+              <p className="px-1 text-[11px] text-slate-500">Full-resolution evidence: {[video && ("video " + (video.uploading ? "uploading…" : video.url ? "saved to Vercel Blob ✓" : "kept as SHA-256 + thumbnail")), photo && ("EC8A photo " + (photo.uploading ? "uploading…" : photo.url ? "saved to Vercel Blob ✓" : "kept as SHA-256 + thumbnail"))].filter(Boolean).join(" · ")}</p>
+            )}
             <Card className="flex items-center justify-between p-4">
               <div className="text-[12px]"><p className="font-medium text-white">GPS proximity</p><p className="text-slate-500">{gpsDist == null ? "Use “Find nearest” on step 1" : (gpsDist < 1 ? Math.round(gpsDist * 1000) + " m" : gpsDist.toFixed(1) + " km") + " from the INEC PU"}</p></div>
               <span className={"rounded-full px-2.5 py-1 text-[11px] font-semibold " + (gpsOk ? "bg-emerald-500/15 text-emerald-300" : "bg-white/[0.06] text-slate-500")}>{gpsOk ? "+15" : "0"}</span>
@@ -604,7 +835,7 @@ export default function MiniApp() {
           </section>
         )}
 
-        {step === 4 && result && (
+        {mode === "report" && step === 4 && result && (
           <section className="space-y-3 rise">
             <div className="relative overflow-hidden rounded-[24px] glass-strong">
               <div className="pointer-events-none absolute -left-10 -top-16 h-48 w-48 rounded-full blur-3xl" style={{ background: STATUS_META[result.consensus.status].hex + "40" }} />
@@ -633,6 +864,19 @@ export default function MiniApp() {
               <p className="relative px-5 pb-5 text-[12px] leading-relaxed text-slate-400">{result.consensus.reason}</p>
               {result.duplicateMedia && <p className="relative px-5 pb-5 text-[12px] text-amber-300">This media was already used by another reporter, so it earned no weight.</p>}
             </div>
+            {result.ocrMismatch && (
+              <Card className="p-4 ring-1 ring-amber-400/30">
+                <p className="text-[13px] font-semibold text-amber-300">EC8A OCR Mismatch Flag</p>
+                <p className="mt-0.5 text-[11.5px] text-slate-400">Your typed figures differ from what was read off the sheet. Reviewers will see both:</p>
+                <div className="mt-2 space-y-1 font-mono text-[11.5px] tabular-nums">
+                  {result.ocrMismatches.map((m) => <div key={m.party} className="flex justify-between"><span className="text-slate-300">{m.party}</span><span className="text-white">typed {fmt(m.submitted)} · <span className="text-amber-300">EC8A {fmt(m.ocr)}</span></span></div>)}
+                </div>
+              </Card>
+            )}
+            <Card className="p-4">
+              <div className="mb-2.5 flex items-center justify-between"><p className="text-[14px] font-semibold text-white">Share your PU&apos;s proof card</p><span className="text-[10.5px] text-slate-500">SHA-256 · WAT</span></div>
+              <ShareActions scope="pu" id={result.pu.code} tier={tier} title={result.pu.name + " · " + result.pu.code} />
+            </Card>
             <div className="grid grid-cols-2 gap-2">
               <Link href="/" className="cta press rounded-full py-3.5 text-center text-[13px] font-semibold">View live results</Link>
               <button onClick={again} className="glide press rounded-full bg-white/[0.07] py-3.5 text-[13px] font-medium text-white hairline">Report another race</button>
@@ -643,7 +887,7 @@ export default function MiniApp() {
         {error && <p className="rounded-2xl bg-rose-500/10 px-4 py-3 text-[13px] text-rose-200 ring-1 ring-rose-500/25">{error}</p>}
       </main>
 
-      {step < 4 && (
+      {mode === "report" && step < 4 && (
         <footer className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-[430px] glass-strong px-4 pb-[max(14px,env(safe-area-inset-bottom))] pt-3" style={{ borderWidth: "1px 0 0 0", borderRadius: 0 }}>
           {busy && <p className="mb-2 text-center text-[12px] text-slate-400">{busy}</p>}
           <div className="flex gap-2">

@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
   // Bundle the official INEC directory snapshot with the API functions.
   outputFileTracingIncludes: {
     "/api/**/*": ["./data/inec/**/*"],
+    "/share/**/*": ["./data/inec/**/*"],
   },
 };
 

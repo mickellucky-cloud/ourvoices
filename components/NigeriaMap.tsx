@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { PARTY_BY_ID, STATE_BY_CODE, ZONES, type Zone } from "@/lib/data";
 import { MAP_HEIGHT, MAP_WIDTH, STATE_PATHS } from "@/lib/nigeriaPaths";
 import type { StateResult } from "@/lib/store";
+import type { TierId } from "@/lib/data";
+import type { PulseStateSummary } from "@/lib/pulse";
+import ShareButton from "./ShareButtons";
 import { fmt, pct } from "./ui";
 
 export const ZONE_COLORS: Record<Zone, string> = {
@@ -15,14 +18,14 @@ export const ZONE_COLORS: Record<Zone, string> = {
   "South West": "#a78bfa",
 };
 
-export type MapMode = "leader" | "coverage";
+export type MapMode = "leader" | "coverage" | "pulse";
 
 const BASE = "url(#stateFill)";
 const HOVER = "url(#stateHover)";
 const ACTIVE = "#10b981";
 const BORDER = "rgba(148,163,184,0.5)";
 
-export default function NigeriaMap({ states, selected, onSelect, mode, zone }: { states: StateResult[]; selected: string | null; onSelect: (code: string) => void; mode: MapMode; zone: Zone | null }) {
+export default function NigeriaMap({ states, selected, onSelect, mode, zone, pulse, tier }: { states: StateResult[]; selected: string | null; onSelect: (code: string) => void; mode: MapMode; zone: Zone | null; pulse?: Record<string, PulseStateSummary>; tier: TierId }) {
   const [hover, setHover] = useState<string | null>(null);
   const [centers, setCenters] = useState<Record<string, { x: number; y: number }>>({});
   const [k, setK] = useState(1);
@@ -111,7 +114,13 @@ export default function NigeriaMap({ states, selected, onSelect, mode, zone }: {
               const hov = hover === code;
               let fill = hov ? HOVER : BASE;
               let op = 1;
-              if (r && r.reported > 0 && !sel) {
+              const pz = pulse?.[code];
+              if (mode === "pulse") {
+                if (pz && pz.total > 0 && !sel) {
+                  fill = pz.incidents > 0 ? "#f43f5e" : pz.alerts > 0 ? "#f59e0b" : "#38bdf8";
+                  op = 0.4 + Math.min(1, pz.total / 25) * 0.5;
+                }
+              } else if (r && r.reported > 0 && !sel) {
                 if (mode === "leader" && r.leader && PARTY_BY_ID[r.leader]) fill = PARTY_BY_ID[r.leader].color;
                 else fill = "#22c55e";
                 op = 0.35 + Math.min(1, r.coverage * 6) * 0.55;
@@ -179,6 +188,17 @@ export default function NigeriaMap({ states, selected, onSelect, mode, zone }: {
               <span className="text-slate-500">Reported</span>
               <span className="text-slate-200">{fmt(fs.reported)} <span className="text-slate-500">· {pct(fs.reported, fs.puTotal)}</span></span>
             </div>
+            {mode === "pulse" && (
+              <div className="mt-1 flex justify-between text-[11px] tabular-nums">
+                <span className="text-slate-500">Pulse signals</span>
+                <span className="text-slate-200">{fmt(pulse?.[info.code]?.total ?? 0)} <span className={(pulse?.[info.code]?.incidents ?? 0) > 0 ? "text-rose-300" : "text-slate-500"}>· {fmt(pulse?.[info.code]?.incidents ?? 0)} incidents</span></span>
+              </div>
+            )}
+            {selected === info.code && (
+              <div className="mt-2.5 flex justify-end">
+                <ShareButton scope="state" id={info.code} tier={tier} title={info.name + " · state snapshot"} up />
+              </div>
+            )}
             <div className="mt-1 flex justify-between font-mono text-[10.5px] tabular-nums text-slate-500">
               <span>INEC #{String(info.inecId).padStart(2, "0")}</span>
               <span>{info.lat.toFixed(3)}°N {info.lng.toFixed(3)}°E</span>
