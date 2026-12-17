@@ -1,4 +1,8 @@
-# OurVoice — Nigerian Citizen Election Monitor
+# weRev — OurVoice · Nigerian Citizen Election Monitor
+
+Telegram bot: [@Ourvotesmustcount_bot](https://t.me/Ourvotesmustcount_bot) · Live: https://ourvoice-omega.vercel.app
+
+Dark-first command UI (Apple HIG typography & controls + operational-intelligence telemetry layout).
 
 **Unofficial, citizen-monitored polling-unit results**, verified by collective photo and video evidence.
 

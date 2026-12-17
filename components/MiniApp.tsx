@@ -5,17 +5,16 @@ import { useEffect, useMemo, useState } from "react";
 import { PARTIES, PARTY_BY_ID, TIERS, type TierId } from "@/lib/data";
 import type { PUTree } from "@/lib/store";
 import type { ConsensusStatus } from "@/lib/consensus";
-import { PartyBadge, StatusChip, fmt } from "./ui";
+import { Emblem, PartyBadge, Ring, STATUS_META, StatusChip, fmt } from "./ui";
 
 interface TgWebApp {
   initData: string;
   initDataUnsafe: { user?: { id: number; first_name?: string; username?: string } };
-  colorScheme?: "light" | "dark";
-  platform?: string;
   ready: () => void;
   expand: () => void;
-  HapticFeedback?: { notificationOccurred: (t: "success" | "error" | "warning") => void; impactOccurred: (s: "light" | "medium") => void };
-  BackButton?: { show: () => void; hide: () => void; onClick: (cb: () => void) => void; offClick: (cb: () => void) => void };
+  setHeaderColor?: (c: string) => void;
+  setBackgroundColor?: (c: string) => void;
+  HapticFeedback?: { notificationOccurred: (t: "success" | "error" | "warning") => void; impactOccurred: (s: "light" | "medium") => void; selectionChanged?: () => void };
 }
 
 declare global {
@@ -29,6 +28,7 @@ type Step = 1 | 2 | 3 | 4;
 interface SubmitResponse {
   ok: boolean;
   error?: string;
+  submissionId: string;
   weight: number;
   breakdown: { video: number; photo: number; gps: number };
   evidenceBacked: boolean;
@@ -40,16 +40,15 @@ interface SubmitResponse {
 }
 
 interface Media {
-  file: File;
   hash: string;
   thumb: string | null;
   seconds: number | null;
+  name: string;
 }
 
 async function sha256(file: File): Promise<string> {
   try {
-    const buf = await file.arrayBuffer();
-    const d = await crypto.subtle.digest("SHA-256", buf);
+    const d = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
     return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
   } catch {
     return "";
@@ -57,8 +56,7 @@ async function sha256(file: File): Promise<string> {
 }
 
 function drawThumb(src: CanvasImageSource, w: number, h: number): string | null {
-  const max = 360;
-  const scale = Math.min(1, max / Math.max(w, h));
+  const scale = Math.min(1, 360 / Math.max(w, h));
   const c = document.createElement("canvas");
   c.width = Math.max(1, Math.round(w * scale));
   c.height = Math.max(1, Math.round(h * scale));
@@ -131,9 +129,27 @@ function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-const STEPS = ["Locate", "Count", "Proof", "Status"];
+const STEPS = ["Locate", "Count", "Proof", "Receipt"];
 const EXPERIENCES = ["Smooth", "Long delays", "BVAS issues", "Irregularities seen"];
 const ISSUES = ["Vote buying", "Late materials", "Intimidation", "Result sheet not posted", "Over-voting"];
+
+function Card({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={"rounded-[20px] bg-[#11161d] hairline " + (className ?? "")}>{children}</div>;
+}
+
+function Chip({ on, onClick, children, tone }: { on: boolean; onClick: () => void; children: React.ReactNode; tone?: "rose" }) {
+  return (
+    <button
+      onClick={onClick}
+      className={
+        "rounded-full px-3 py-2 text-[13px] font-medium transition active:scale-95 " +
+        (on ? (tone === "rose" ? "bg-rose-500 text-white" : "bg-emerald-500 text-black") : "bg-white/[0.06] text-slate-300")
+      }
+    >
+      {children}
+    </button>
+  );
+}
 
 export default function MiniApp() {
   const [tg, setTg] = useState<TgWebApp | null>(null);
@@ -158,6 +174,7 @@ export default function MiniApp() {
   const [experience, setExperience] = useState<string | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
   const [result, setResult] = useState<SubmitResponse | null>(null);
+  const [submittedAt, setSubmittedAt] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -165,6 +182,10 @@ export default function MiniApp() {
     if (w && w.initData) {
       w.ready();
       w.expand();
+      try {
+        w.setHeaderColor?.("#07090D");
+        w.setBackgroundColor?.("#07090D");
+      } catch {}
       setTg(w);
     }
     fetch("/api/polling-units", { cache: "no-store" })
@@ -186,30 +207,33 @@ export default function MiniApp() {
     const va = Math.floor(Number(valid || 0));
     const r = Math.floor(Number(rejected || 0));
     const errs: string[] = [];
-    if (valid !== "" && sum !== va) errs.push("Party votes add up to " + fmt(sum) + " but valid votes is " + fmt(va) + ".");
-    if (accredited !== "" && va + r > a) errs.push("Valid + rejected (" + fmt(va + r) + ") exceeds accredited voters (" + fmt(a) + ").");
-    if (accredited === "" || valid === "" || rejected === "") errs.push("Enter accredited, valid and rejected totals.");
     if (sum === 0) errs.push("Enter the votes announced for each party.");
+    if (accredited === "" || valid === "" || rejected === "") errs.push("Enter accredited, valid and rejected totals.");
+    if (valid !== "" && sum !== va) errs.push("Party votes total " + fmt(sum) + " but valid votes is " + fmt(va) + ".");
+    if (accredited !== "" && va + r > a) errs.push("Valid + rejected (" + fmt(va + r) + ") exceeds accredited (" + fmt(a) + ").");
     const sorted = [...PARTIES].sort((x, y) => v[y.id] - v[x.id]);
     const winner = sum > 0 && v[sorted[0].id] !== v[sorted[1].id] ? sorted[0].id : null;
-    return { v, sum, a, va, r, errs, winner };
+    return { v, sum, a, va, r, errs, winner, sumOk: valid !== "" && sum === va };
   }, [votes, accredited, valid, rejected]);
 
-  const weight = (video ? 45 : 0) + (photo ? 40 : 0) + (gps && pu && km(gps, pu) <= 30 ? 15 : 0);
+  const gpsOk = !!(gps && pu && km(gps, pu) <= 30);
+  const weight = (video ? 45 : 0) + (photo ? 40 : 0) + (gpsOk ? 15 : 0);
+  const meterColor = weight >= 85 ? "#22c55e" : weight >= 40 ? "#10b981" : weight > 0 ? "#f59e0b" : "#475569";
 
-  function haptic(kind: "success" | "error" | "light") {
+  function haptic(kind: "success" | "error" | "light" | "select") {
     const h = tg?.HapticFeedback;
     if (!h) return;
     if (kind === "light") h.impactOccurred("light");
+    else if (kind === "select") h.selectionChanged?.();
     else h.notificationOccurred(kind);
   }
 
   function locate() {
     if (!navigator.geolocation) {
-      setGpsMsg("GPS not available on this device. Use the manual selector.");
+      setGpsMsg("GPS is not available on this device. Use the manual selector.");
       return;
     }
-    setGpsMsg("Getting your location…");
+    setGpsMsg("Acquiring location…");
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const g = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
@@ -228,11 +252,11 @@ export default function MiniApp() {
           setLgaId(best.l);
           setWardId(best.w);
           setPuId(best.p);
-          setGpsMsg("Nearest polling unit: " + best.name + " (" + best.d.toFixed(1) + " km). " + (best.d <= 30 ? "GPS proximity +15 trust weight." : "Too far for GPS weight — confirm manually."));
+          setGpsMsg("Nearest PU " + best.d.toFixed(1) + " km away. " + (best.d <= 30 ? "GPS proximity verified (+15)." : "Too far for GPS weight — confirm manually."));
           haptic("success");
         }
       },
-      () => setGpsMsg("Location permission denied. Use the manual selector below."),
+      () => setGpsMsg("Location permission denied. Use the manual selector."),
       { enableHighAccuracy: true, timeout: 12000 },
     );
   }
@@ -241,7 +265,7 @@ export default function MiniApp() {
     if (!file) return;
     setBusy("Processing video…");
     const [hash, info] = await Promise.all([sha256(file), videoInfo(file)]);
-    setVideo({ file, hash, thumb: info.thumb, seconds: info.seconds });
+    setVideo({ hash, thumb: info.thumb, seconds: info.seconds, name: file.name });
     setBusy(null);
     haptic("light");
   }
@@ -250,9 +274,15 @@ export default function MiniApp() {
     if (!file) return;
     setBusy("Processing photo…");
     const [hash, thumb] = await Promise.all([sha256(file), imageThumb(file)]);
-    setPhoto({ file, hash, thumb, seconds: null });
+    setPhoto({ hash, thumb, seconds: null, name: file.name });
     setBusy(null);
     haptic("light");
+  }
+
+  function bump(id: string, d: number) {
+    const cur = Math.max(0, Math.floor(Number(votes[id] || 0)));
+    setVotes({ ...votes, [id]: String(Math.max(0, cur + d)) });
+    haptic("select");
   }
 
   async function submit() {
@@ -284,8 +314,10 @@ export default function MiniApp() {
       const j = (await r.json()) as SubmitResponse;
       if (!r.ok || !j.ok) throw new Error(j.error || "Submission failed");
       setResult(j);
+      setSubmittedAt(Date.now());
       setStep(4);
       haptic("success");
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
       setError((e as Error).message);
       haptic("error");
@@ -294,7 +326,7 @@ export default function MiniApp() {
     }
   }
 
-  function resetForNewReport(newIdentity: boolean) {
+  function again(newIdentity: boolean) {
     if (newIdentity) {
       try {
         localStorage.removeItem("ourvoice_device");
@@ -303,287 +335,338 @@ export default function MiniApp() {
     setVideo(null);
     setPhoto(null);
     setResult(null);
+    setError(null);
     setStep(newIdentity ? 2 : 1);
   }
 
-  const sel = "w-full rounded-xl border-0 bg-white px-3 py-3 text-sm ring-1 ring-slate-200 focus:ring-2 focus:ring-[#008751] disabled:bg-slate-50 disabled:text-slate-400";
-  const inp = "w-full rounded-xl border-0 bg-white px-3 py-2.5 text-right text-base font-semibold tabular-nums ring-1 ring-slate-200 focus:ring-2 focus:ring-[#008751]";
+  const sel =
+    "w-full appearance-none rounded-2xl bg-white/[0.05] px-4 py-3.5 text-[15px] text-white outline-none hairline transition focus:bg-white/[0.08] disabled:text-slate-600";
+  const numIn = "w-full bg-transparent text-center text-[22px] font-semibold tabular-nums text-white outline-none placeholder:text-slate-600";
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-[#f6f8f7] pb-28">
-      <header className="sticky top-0 z-20 bg-[#008751] px-4 pb-3 pt-4 text-white shadow">
+    <div className="mx-auto min-h-screen max-w-md pb-36">
+      {/* Sheet header + stepper */}
+      <header className="sticky top-0 z-20 glass px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))]" style={{ borderWidth: "0 0 1px 0" }}>
         <div className="flex items-center justify-between">
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-white/70">OurVoice Reporter</p>
-            <h1 className="text-base font-extrabold">Citizen Polling Unit Report</h1>
+          <div className="flex items-center gap-2.5">
+            <Emblem size={32} />
+            <div>
+              <p className="text-[15px] font-semibold leading-tight text-white">weRev Reporter</p>
+              <p className="text-[11px] text-slate-400">OurVoice · Citizen Election Monitor</p>
+            </div>
           </div>
-          <span className="rounded-full bg-white/15 px-2 py-1 text-[10px] font-semibold">
-            {tg ? "✈ Telegram" + (tg.initDataUnsafe.user?.first_name ? " · " + tg.initDataUnsafe.user.first_name : "") : "🌐 Browser mode"}
+          <span className="rounded-full bg-white/[0.06] px-2.5 py-1 font-mono text-[10px] text-slate-300">
+            {tg ? "TELEGRAM" + (tg.initDataUnsafe.user?.first_name ? " · " + tg.initDataUnsafe.user.first_name.toUpperCase() : "") : "BROWSER"}
           </span>
         </div>
         <ol className="mt-3 grid grid-cols-4 gap-1.5">
-          {STEPS.map((s, i) => (
-            <li key={s} className="text-center">
-              <div className={"h-1.5 rounded-full " + (i + 1 <= step ? "bg-white" : "bg-white/25")} />
-              <span className={"mt-1 block text-[10px] font-semibold " + (i + 1 === step ? "text-white" : "text-white/60")}>
-                {i + 1}. {s}
-              </span>
-            </li>
-          ))}
+          {STEPS.map((s, i) => {
+            const n = i + 1;
+            return (
+              <li key={s}>
+                <div className="h-[3px] overflow-hidden rounded-full bg-white/[0.08]">
+                  <div className="h-full rounded-full bg-emerald-400 transition-all duration-500" style={{ width: n <= step ? "100%" : "0%" }} />
+                </div>
+                <span className={"mt-1.5 block text-[11px] font-medium " + (n === step ? "text-white" : n < step ? "text-emerald-300/80" : "text-slate-500")}>{s}</span>
+              </li>
+            );
+          })}
         </ol>
       </header>
 
-      <p className="mx-4 mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[11px] text-amber-800 ring-1 ring-amber-200">
-        Unofficial citizen monitoring. Parties shown are fictional demo placeholders. Report only what was publicly announced at your polling unit.
-      </p>
+      <div className="mx-4 mt-3 flex items-center gap-2 rounded-2xl bg-amber-400/[0.07] px-3 py-2 text-[11px] text-amber-200/90 ring-1 ring-amber-400/20">
+        <span className="font-semibold tracking-wide">UNOFFICIAL</span>
+        <span className="text-amber-200/70">Demo parties are fictional. Report only what was publicly announced at your PU.</span>
+      </div>
 
       <main className="space-y-4 px-4 pt-4">
         {step === 1 && (
-          <section className="space-y-3">
-            <h2 className="text-lg font-bold">Step 1 — Locate your polling unit</h2>
-            <button onClick={locate} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 py-3.5 text-sm font-bold text-white">
-              📍 Use my GPS location <span className="rounded bg-white/15 px-1.5 text-[10px]">+15 trust</span>
+          <section className="rise space-y-3">
+            <h2 className="text-[28px] font-bold tracking-tight text-white">Locate your polling unit</h2>
+            <button onClick={locate} className="flex w-full items-center justify-between rounded-[20px] bg-emerald-500 px-5 py-4 text-black transition active:scale-[0.98]">
+              <span className="flex items-center gap-3 text-[15px] font-semibold">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /><circle cx="12" cy="12" r="7.5" /></svg>
+                Use my GPS location
+              </span>
+              <span className="rounded-full bg-black/15 px-2 py-0.5 text-[11px] font-semibold">+15 trust</span>
             </button>
-            {gpsMsg && <p className="text-xs text-slate-600">{gpsMsg}</p>}
-            <div className="flex items-center gap-2 text-[11px] text-slate-400">
-              <span className="h-px flex-1 bg-slate-200" />or select manually<span className="h-px flex-1 bg-slate-200" />
-            </div>
+            {gpsMsg && (
+              <p className="rounded-xl bg-white/[0.04] px-3 py-2 text-[12px] text-slate-300">
+                {gpsMsg}
+                {gps && <span className="mt-0.5 block font-mono text-[10px] tabular-nums text-slate-500">{gps.lat.toFixed(5)}, {gps.lng.toFixed(5)} · ±{Math.round(gps.accuracy)}m</span>}
+              </p>
+            )}
+            <p className="label-caps pt-2">Or select manually</p>
             <select className={sel} value={stateCode} onChange={(e) => { setStateCode(e.target.value); setLgaId(""); setWardId(""); setPuId(""); }}>
-              <option value="">State…</option>
-              {tree?.states.map((s) => (
-                <option key={s.code} value={s.code}>{s.name} ({s.zone})</option>
-              ))}
+              <option value="">State</option>
+              {tree?.states.map((s) => <option key={s.code} value={s.code}>{s.name} · {s.zone}</option>)}
             </select>
             <select className={sel} value={lgaId} disabled={!st} onChange={(e) => { setLgaId(e.target.value); setWardId(""); setPuId(""); }}>
-              <option value="">Local Government Area…</option>
+              <option value="">Local Government Area</option>
               {st?.lgas.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </select>
             <select className={sel} value={wardId} disabled={!lga} onChange={(e) => { setWardId(e.target.value); setPuId(""); }}>
-              <option value="">Ward…</option>
+              <option value="">Ward</option>
               {lga?.wards.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </select>
             <select className={sel} value={puId} disabled={!ward} onChange={(e) => setPuId(e.target.value)}>
-              <option value="">Polling unit…</option>
+              <option value="">Polling unit</option>
               {ward?.pus.map((p) => <option key={p.id} value={p.id}>{p.code} — {p.name}</option>)}
             </select>
             {pu && (
-              <div className="rounded-2xl bg-white p-3 text-sm ring-1 ring-emerald-200">
-                <p className="font-bold">{pu.name}</p>
-                <p className="text-xs text-slate-500">{pu.code} · {ward?.name}, {lga?.name}, {st?.name}</p>
-              </div>
+              <Card className="rise p-4">
+                <p className="label-caps !text-emerald-300/80">Selected polling unit</p>
+                <p className="mt-1 text-[16px] font-semibold text-white">{pu.name}</p>
+                <p className="font-mono text-[11px] text-slate-400">{pu.code}</p>
+                <p className="mt-1 text-[12px] text-slate-500">{ward?.name} · {lga?.name} · {st?.name}</p>
+                <p className="mt-1 font-mono text-[10px] tabular-nums text-slate-600">{pu.lat.toFixed(5)}, {pu.lng.toFixed(5)}</p>
+              </Card>
             )}
           </section>
         )}
 
         {step === 2 && (
-          <section className="space-y-3">
-            <h2 className="text-lg font-bold">Step 2 — Enter the announced count</h2>
-            <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
-              {TIERS.map((t) => (
-                <button key={t.id} onClick={() => setTier(t.id)} className={"shrink-0 rounded-xl px-3 py-2 text-xs font-bold " + (tier === t.id ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200")}>
-                  {t.label}
-                </button>
-              ))}
-            </div>
-            <div className="space-y-2 rounded-2xl bg-white p-3 ring-1 ring-slate-100">
-              {PARTIES.map((p) => (
-                <label key={p.id} className="flex items-center gap-3">
-                  <span className="flex w-36 items-center gap-2">
-                    <PartyBadge id={p.id} />
-                    <span className="truncate text-xs text-slate-500">{p.name}</span>
-                  </span>
-                  <input inputMode="numeric" pattern="[0-9]*" className={inp} placeholder="0" value={votes[p.id] ?? ""} onChange={(e) => setVotes({ ...votes, [p.id]: e.target.value.replace(/\D/g, "") })} />
-                </label>
-              ))}
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                ["Accredited", accredited, setAccredited],
-                ["Valid", valid, setValid],
-                ["Rejected", rejected, setRejected],
-              ].map(([label, val, set]) => (
-                <label key={label as string} className="text-xs font-semibold text-slate-500">
-                  {label as string}
-                  <input inputMode="numeric" pattern="[0-9]*" className={inp + " mt-1"} placeholder="0" value={val as string} onChange={(e) => (set as (v: string) => void)(e.target.value.replace(/\D/g, ""))} />
-                </label>
-              ))}
-            </div>
-            <button onClick={() => setValid(String(nums.sum))} className="text-xs font-semibold text-[#008751]">↺ Auto-fill valid votes from party sum ({fmt(nums.sum)})</button>
-            <div className="rounded-2xl bg-slate-900 p-3 text-white">
-              <p className="text-[10px] uppercase tracking-wider text-white/60">Live PU winner preview</p>
-              <div className="mt-1 flex items-center justify-between">
-                {nums.winner ? (
-                  <span className="flex items-center gap-2 text-sm font-bold"><PartyBadge id={nums.winner} /> {PARTY_BY_ID[nums.winner].name}</span>
-                ) : (
-                  <span className="text-sm text-white/60">{nums.sum > 0 ? "Tie at the top" : "Enter counts…"}</span>
-                )}
-                <span className="text-xs text-white/70">{fmt(nums.sum)} party votes</span>
+          <section className="rise space-y-3">
+            <h2 className="text-[28px] font-bold tracking-tight text-white">Announced count</h2>
+            <div className="no-scrollbar -mx-4 overflow-x-auto px-4">
+              <div className="inline-flex rounded-2xl bg-white/[0.05] p-1 hairline">
+                {TIERS.map((t) => (
+                  <button key={t.id} onClick={() => { setTier(t.id); haptic("select"); }} className={"shrink-0 rounded-xl px-3.5 py-2 text-[13px] font-medium transition " + (tier === t.id ? "bg-white/[0.14] text-white" : "text-slate-400")}>
+                    {t.short}
+                  </button>
+                ))}
               </div>
             </div>
-            {nums.errs.length > 0 && (
-              <ul className="space-y-1 text-xs text-rose-600">
-                {nums.errs.map((e) => <li key={e}>⚠ {e}</li>)}
+
+            <Card className="divide-y divide-white/[0.06]">
+              {PARTIES.map((p) => (
+                <div key={p.id} className="flex items-center gap-3 px-4 py-3">
+                  <div className="w-24">
+                    <PartyBadge id={p.id} />
+                    <p className="mt-1 truncate text-[11px] text-slate-500">{p.name}</p>
+                  </div>
+                  <div className="flex flex-1 items-center rounded-2xl bg-white/[0.04] hairline">
+                    <button onClick={() => bump(p.id, -1)} className="h-12 w-12 shrink-0 text-xl text-slate-400 active:text-white" aria-label={"Decrease " + p.short}>−</button>
+                    <input inputMode="numeric" pattern="[0-9]*" className={numIn} placeholder="0" value={votes[p.id] ?? ""} onChange={(e) => setVotes({ ...votes, [p.id]: e.target.value.replace(/\D/g, "").slice(0, 6) })} />
+                    <button onClick={() => bump(p.id, 1)} className="h-12 w-12 shrink-0 text-xl text-slate-400 active:text-white" aria-label={"Increase " + p.short}>+</button>
+                  </div>
+                </div>
+              ))}
+            </Card>
+
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  ["Accredited", accredited, setAccredited],
+                  ["Valid", valid, setValid],
+                  ["Rejected", rejected, setRejected],
+                ] as [string, string, (v: string) => void][]
+              ).map(([label, val, set]) => (
+                <Card key={label} className="px-2 py-2.5 text-center">
+                  <p className="label-caps">{label}</p>
+                  <input inputMode="numeric" pattern="[0-9]*" className={numIn + " mt-1 !text-[18px]"} placeholder="0" value={val} onChange={(e) => set(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+                </Card>
+              ))}
+            </div>
+
+            <Card className="flex items-center justify-between p-4">
+              <div>
+                <p className="label-caps">Live sum check</p>
+                <p className="mt-1 text-[15px] font-semibold tabular-nums text-white">
+                  {fmt(nums.sum)} <span className="text-slate-500">/ {valid === "" ? "—" : fmt(nums.va)} valid</span>
+                </p>
+              </div>
+              {nums.sumOk ? (
+                <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-[12px] font-semibold text-emerald-300">✓ Balanced</span>
+              ) : (
+                <button onClick={() => setValid(String(nums.sum))} className="rounded-full bg-white/[0.08] px-3 py-1.5 text-[12px] font-medium text-white active:scale-95">Use {fmt(nums.sum)}</button>
+              )}
+            </Card>
+
+            <Card className="p-4">
+              <p className="label-caps">PU winner preview</p>
+              <div className="mt-2 flex items-center justify-between">
+                {nums.winner ? (
+                  <span className="flex items-center gap-2 text-[16px] font-semibold text-white"><PartyBadge id={nums.winner} /> {PARTY_BY_ID[nums.winner].name}</span>
+                ) : (
+                  <span className="text-[14px] text-slate-500">{nums.sum > 0 ? "Tie at the top" : "Awaiting counts"}</span>
+                )}
+                {nums.winner && <span className="text-[13px] tabular-nums text-slate-400">{((nums.v[nums.winner] / Math.max(1, nums.sum)) * 100).toFixed(1)}%</span>}
+              </div>
+              <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-white/[0.06]">
+                {PARTIES.map((p) => <div key={p.id} className="transition-all duration-500" style={{ width: (nums.sum ? (nums.v[p.id] / nums.sum) * 100 : 0) + "%", backgroundColor: p.color }} />)}
+              </div>
+            </Card>
+
+            {nums.errs.length > 0 && (nums.sum > 0 || accredited !== "") && (
+              <ul className="space-y-1 px-1 text-[12px] text-rose-300">
+                {nums.errs.map((e) => <li key={e}>• {e}</li>)}
               </ul>
             )}
           </section>
         )}
 
         {step === 3 && (
-          <section className="space-y-3">
-            <h2 className="text-lg font-bold">Step 3 — Capture proof</h2>
-            <div className="rounded-2xl bg-white p-3 ring-1 ring-slate-100">
-              <div className="flex items-center justify-between text-xs font-semibold">
-                <span>Evidence weight</span>
-                <span className={weight >= 40 ? "text-emerald-600" : "text-amber-600"}>{weight} / 100</span>
-              </div>
-              <div className="mt-1.5 flex h-3 overflow-hidden rounded-full bg-slate-100">
-                <div className="bg-emerald-500 transition-all" style={{ width: (video ? 45 : 0) + "%" }} />
-                <div className="bg-emerald-400 transition-all" style={{ width: (photo ? 40 : 0) + "%" }} />
-                <div className="bg-sky-400 transition-all" style={{ width: (weight - (video ? 45 : 0) - (photo ? 40 : 0)) + "%" }} />
-              </div>
-              <p className="mt-1.5 text-[11px] text-slate-500">
-                {weight >= 40 ? "Evidence-backed ✓ — your report counts toward quorum." : "Text-only reports are recorded but can never lock or override a polling unit."}
-              </p>
-            </div>
+          <section className="rise space-y-3">
+            <h2 className="text-[28px] font-bold tracking-tight text-white">Capture proof</h2>
 
-            <label className="block rounded-2xl border-2 border-dashed border-slate-300 bg-white p-4 text-center">
-              <input type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => onVideo(e.target.files?.[0])} />
-              {video ? (
-                <div className="flex items-center gap-3 text-left">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {video.thumb ? <img src={video.thumb} alt="" className="h-14 w-20 rounded-lg object-cover" /> : <span className="text-3xl">🎬</span>}
-                  <div className="text-sm">
-                    <p className="font-bold">Announcement video ✓ <span className="text-emerald-600">+45</span></p>
-                    <p className="text-xs text-slate-500">{video.seconds != null ? video.seconds + "s" : "length unknown"}{video.seconds != null && video.seconds > 20 ? " — too long, keep it ~10s" : ""} · tap to replace</p>
-                  </div>
+            <Card className="flex items-center gap-4 p-4">
+              <Ring value={weight} color={meterColor} label="conf." />
+              <div className="flex-1">
+                <p className="text-[15px] font-semibold text-white">Evidence Confidence</p>
+                <p className="mt-0.5 text-[12px] leading-snug text-slate-400">
+                  {weight >= 40 ? "Evidence-backed — counts toward quorum." : "Text-only reports never lock or override a PU."}
+                </p>
+                <div className="mt-2 flex gap-1.5 text-[10px] font-semibold">
+                  <span className={"rounded-full px-2 py-0.5 " + (video ? "bg-emerald-400/15 text-emerald-300" : "bg-white/[0.05] text-slate-500")}>VIDEO 45</span>
+                  <span className={"rounded-full px-2 py-0.5 " + (photo ? "bg-teal-300/15 text-teal-200" : "bg-white/[0.05] text-slate-500")}>EC8A 40</span>
+                  <span className={"rounded-full px-2 py-0.5 " + (gpsOk ? "bg-sky-400/15 text-sky-300" : "bg-white/[0.05] text-slate-500")}>GPS 15</span>
                 </div>
-              ) : (
-                <>
-                  <p className="text-2xl">🎬</p>
-                  <p className="text-sm font-bold">Record 10-second result announcement</p>
-                  <p className="text-xs text-slate-500">Video of the presiding officer announcing the count · +45</p>
-                </>
-              )}
-            </label>
+              </div>
+            </Card>
 
-            <label className="block rounded-2xl border-2 border-dashed border-slate-300 bg-white p-4 text-center">
-              <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => onPhoto(e.target.files?.[0])} />
-              {photo ? (
-                <div className="flex items-center gap-3 text-left">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {photo.thumb ? <img src={photo.thumb} alt="" className="h-14 w-20 rounded-lg object-cover" /> : <span className="text-3xl">🧾</span>}
-                  <div className="text-sm">
-                    <p className="font-bold">Result sheet photo ✓ <span className="text-emerald-600">+40</span></p>
-                    <p className="text-xs text-slate-500">tap to replace</p>
-                  </div>
+            {[
+              { kind: "video" as const, m: video, title: "10-second announcement video", hint: "Presiding officer announcing the PU result", pts: 45, accept: "video/*", icon: "M15 10l4.55-2.28A1 1 0 0 1 21 8.62v6.76a1 1 0 0 1-1.45.9L15 14M5 18h8a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2z" },
+              { kind: "photo" as const, m: photo, title: "Form EC8A / posted tally photo", hint: "Full sheet, signatures and stamp visible", pts: 40, accept: "image/*", icon: "M9 12h6M9 16h6M9 8h2M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" },
+            ].map((x) => (
+              <label key={x.kind} className={"flex cursor-pointer items-center gap-4 rounded-[20px] p-4 transition active:scale-[0.99] " + (x.m ? "bg-emerald-500/[0.08] ring-1 ring-emerald-400/30" : "bg-[#11161d] hairline")}>
+                <input type="file" accept={x.accept} capture="environment" className="hidden" onChange={(e) => (x.kind === "video" ? onVideo(e.target.files?.[0]) : onPhoto(e.target.files?.[0]))} />
+                <div className="relative flex h-16 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white/[0.05]">
+                  {x.m?.thumb ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={x.m.thumb} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={x.m ? "#34d399" : "#64748b"} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={x.icon} /></svg>
+                  )}
+                  {x.kind === "video" && x.m?.seconds != null && <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-[9px] tabular-nums text-white">{x.m.seconds}s</span>}
                 </div>
-              ) : (
-                <>
-                  <p className="text-2xl">🧾</p>
-                  <p className="text-sm font-bold">Photo of Form EC8A / posted PU tally</p>
-                  <p className="text-xs text-slate-500">Clear, full sheet with signatures · +40</p>
-                </>
-              )}
-            </label>
-            <p className="text-[11px] text-slate-500">GPS proximity: {gps && pu ? (km(gps, pu) <= 30 ? "matched ✓ +15" : "too far from this PU (0)") : "not shared (0) — go back to Step 1 to add it"}</p>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[14px] font-semibold text-white">{x.title}</p>
+                  <p className="truncate text-[12px] text-slate-400">{x.m ? (x.kind === "video" && x.m.seconds != null && x.m.seconds > 20 ? "Too long — keep it ~10s" : "Attached · tap to replace") : x.hint}</p>
+                </div>
+                <span className={"shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold tabular-nums " + (x.m ? "bg-emerald-400 text-black" : "bg-white/[0.06] text-slate-300")}>{x.m ? "✓ +" + x.pts : "+" + x.pts}</span>
+              </label>
+            ))}
 
-            <div className="rounded-2xl bg-white p-3 ring-1 ring-slate-100">
-              <label className="flex items-center justify-between">
+            <Card className="flex items-center justify-between px-4 py-3">
+              <span className="text-[13px] text-slate-300">GPS proximity</span>
+              <span className={"text-[12px] font-medium " + (gpsOk ? "text-sky-300" : "text-slate-500")}>{gps && pu ? (gpsOk ? "Verified · " + km(gps, pu).toFixed(1) + " km · +15" : "Too far (0)") : "Not shared — add in Step 1"}</span>
+            </Card>
+
+            <Card className="p-4">
+              <label className="flex items-center justify-between gap-3">
                 <span>
-                  <span className="block text-sm font-bold">Optional anonymous exit survey</span>
-                  <span className="text-[11px] text-slate-500">Stored separately — never added to the vote tally.</span>
+                  <span className="block text-[15px] font-semibold text-white">Anonymous exit survey</span>
+                  <span className="text-[12px] text-slate-400">Optional · stored separately · never added to tallies</span>
                 </span>
-                <input type="checkbox" checked={surveyOn} onChange={(e) => setSurveyOn(e.target.checked)} className="h-5 w-5 accent-[#008751]" />
+                <span className={"relative h-[31px] w-[51px] shrink-0 rounded-full transition " + (surveyOn ? "bg-emerald-500" : "bg-white/[0.14]")}>
+                  <input type="checkbox" checked={surveyOn} onChange={(e) => setSurveyOn(e.target.checked)} className="absolute inset-0 opacity-0" />
+                  <span className={"absolute top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow transition-all " + (surveyOn ? "left-[22px]" : "left-[2px]")} />
+                </span>
               </label>
               {surveyOn && (
-                <div className="mt-3 space-y-3 text-xs">
+                <div className="rise mt-4 space-y-4">
                   <div>
-                    <p className="mb-1 font-semibold text-slate-600">Who did you vote for? (optional)</p>
+                    <p className="label-caps mb-2">Who did you vote for?</p>
                     <div className="flex flex-wrap gap-1.5">
                       {[...PARTIES.map((p) => p.id), "prefer-not"].map((id) => (
-                        <button key={id} onClick={() => setVotedFor(votedFor === id ? null : id)} className={"rounded-lg px-2.5 py-1.5 font-semibold ring-1 " + (votedFor === id ? "bg-slate-900 text-white ring-slate-900" : "bg-white ring-slate-200")}>
-                          {id === "prefer-not" ? "Prefer not to say" : PARTY_BY_ID[id].short}
-                        </button>
+                        <Chip key={id} on={votedFor === id} onClick={() => setVotedFor(votedFor === id ? null : id)}>{id === "prefer-not" ? "Prefer not to say" : PARTY_BY_ID[id].short}</Chip>
                       ))}
                     </div>
                   </div>
                   <div>
-                    <p className="mb-1 font-semibold text-slate-600">How was voting at your PU?</p>
+                    <p className="label-caps mb-2">How was voting?</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {EXPERIENCES.map((x) => (
-                        <button key={x} onClick={() => setExperience(experience === x ? null : x)} className={"rounded-lg px-2.5 py-1.5 font-semibold ring-1 " + (experience === x ? "bg-slate-900 text-white ring-slate-900" : "bg-white ring-slate-200")}>{x}</button>
-                      ))}
+                      {EXPERIENCES.map((x) => <Chip key={x} on={experience === x} onClick={() => setExperience(experience === x ? null : x)}>{x}</Chip>)}
                     </div>
                   </div>
                   <div>
-                    <p className="mb-1 font-semibold text-slate-600">Did you witness any of these?</p>
+                    <p className="label-caps mb-2">Witnessed any of these?</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {ISSUES.map((x) => (
-                        <button key={x} onClick={() => setIssues(issues.includes(x) ? issues.filter((i) => i !== x) : [...issues, x])} className={"rounded-lg px-2.5 py-1.5 font-semibold ring-1 " + (issues.includes(x) ? "bg-rose-600 text-white ring-rose-600" : "bg-white ring-slate-200")}>{x}</button>
-                      ))}
+                      {ISSUES.map((x) => <Chip key={x} tone="rose" on={issues.includes(x)} onClick={() => setIssues(issues.includes(x) ? issues.filter((i) => i !== x) : [...issues, x])}>{x}</Chip>)}
                     </div>
                   </div>
                 </div>
               )}
-            </div>
+            </Card>
           </section>
         )}
 
         {step === 4 && result && (
-          <section className="space-y-3">
-            <h2 className="text-lg font-bold">Step 4 — Consensus status</h2>
-            <div className="rounded-3xl bg-white p-4 text-center ring-1 ring-slate-100">
-              <p className="text-xs text-slate-500">Your evidence weight</p>
-              <p className={"text-5xl font-black " + (result.evidenceBacked ? "text-emerald-600" : "text-amber-500")}>{result.weight}</p>
-              <p className="mt-1 text-[11px] text-slate-500">
-                Video +{result.breakdown.video} · Photo +{result.breakdown.photo} · GPS +{result.breakdown.gps}
-              </p>
-              {result.duplicateMedia && <p className="mt-1 text-[11px] text-rose-600">Some media matched another citizen&apos;s upload and earned no weight.</p>}
-              {!result.telegramVerified && <p className="mt-1 text-[10px] text-slate-400">Identity: {tg ? "Telegram (unverified signature)" : "anonymous browser device"}</p>}
-            </div>
-            <div className="rounded-3xl bg-white p-4 ring-1 ring-slate-100">
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-bold">{pu?.name}</p>
-                <StatusChip status={result.consensus.status} />
+          <section className="rise space-y-3">
+            <div className="flex flex-col items-center pt-2 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-full" style={{ backgroundColor: STATUS_META[result.consensus.status].hex + "22", boxShadow: "0 0 32px " + STATUS_META[result.consensus.status].hex + "55" }}>
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={STATUS_META[result.consensus.status].hex} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
               </div>
-              <p className="mt-2 text-sm text-slate-600">{result.consensus.reason}</p>
-              <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-slate-50 p-2"><p className="text-xl font-bold text-emerald-600">{result.matchingCitizens}</p><p className="text-[10px] text-slate-500">citizens matched you</p></div>
-                <div className="rounded-xl bg-slate-50 p-2"><p className="text-xl font-bold">{result.consensus.matchingEvidence}</p><p className="text-[10px] text-slate-500">evidence-backed in lead</p></div>
-                <div className="rounded-xl bg-slate-50 p-2"><p className="text-xl font-bold">{result.consensus.totalSubmissions}</p><p className="text-[10px] text-slate-500">total reports</p></div>
-              </div>
-              <p className="mt-3 text-xs">
-                {result.consensus.youMatchConsensus ? "✅ Your count matches the leading evidence-backed consensus." : "⚠ Your count differs from the leading consensus. It is logged and will be reviewed against other evidence."}
-              </p>
-              {result.consensus.winner && <p className="mt-1 text-xs text-slate-500">Consensus PU winner: <PartyBadge id={result.consensus.winner} small /></p>}
+              <h2 className="mt-3 text-[24px] font-bold tracking-tight text-white">Report received</h2>
+              <p className="text-[13px] text-slate-400">Consensus Telemetry Receipt</p>
             </div>
-            <Link href="/" className="block rounded-2xl bg-[#008751] py-3 text-center text-sm font-bold text-white">🌍 View live results portal</Link>
+
+            <Card className="overflow-hidden">
+              <div className="flex items-center gap-4 p-4">
+                <Ring value={result.weight} color={result.evidenceBacked ? "#22c55e" : "#f59e0b"} label="weight" />
+                <div className="flex-1">
+                  <StatusChip status={result.consensus.status} />
+                  <p className="mt-2 text-[12px] leading-snug text-slate-400">{result.consensus.reason}</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 divide-x divide-white/[0.06] hairline-t">
+                {[
+                  [result.matchingCitizens, "matched you"],
+                  [result.consensus.matchingEvidence, "lead proofs"],
+                  [result.consensus.totalSubmissions, "total reports"],
+                ].map(([v, k]) => (
+                  <div key={k as string} className="py-3 text-center">
+                    <p className="text-[20px] font-semibold tabular-nums text-white">{v as number}</p>
+                    <p className="text-[10px] text-slate-500">{k as string}</p>
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            <Card className="p-4 font-mono text-[11px]">
+              {[
+                ["RECEIPT", result.submissionId.slice(-12).toUpperCase()],
+                ["TIMESTAMP", new Date(submittedAt).toISOString().replace("T", " ").slice(0, 19) + "Z"],
+                ["PU", pu?.code ?? ""],
+                ["TIER", (TIERS.find((t) => t.id === tier)?.label ?? "").toUpperCase()],
+                ["VIDEO / EC8A / GPS", "+" + result.breakdown.video + " / +" + result.breakdown.photo + " / +" + result.breakdown.gps],
+                ["GPS DISTANCE", result.gpsDistanceKm != null ? result.gpsDistanceKm + " KM" : "—"],
+                ["IDENTITY", result.telegramVerified ? "TELEGRAM · SIGNED" : tg ? "TELEGRAM · UNSIGNED" : "BROWSER DEVICE"],
+                ["CONSENSUS MATCH", result.consensus.youMatchConsensus ? "YES" : "NO · LOGGED"],
+                ["PU WINNER", result.consensus.winner ? PARTY_BY_ID[result.consensus.winner].short : "—"],
+              ].map(([k, v]) => (
+                <div key={k} className="flex justify-between py-1 hairline-b last:border-0">
+                  <span className="text-slate-500">{k}</span>
+                  <span className="tabular-nums text-slate-200">{v}</span>
+                </div>
+              ))}
+              {result.duplicateMedia && <p className="mt-2 text-rose-300">MEDIA MATCHED ANOTHER CITIZEN&apos;S UPLOAD · NO WEIGHT</p>}
+            </Card>
+
+            <Link href="/" className="block rounded-[20px] bg-emerald-500 py-4 text-center text-[15px] font-semibold text-black active:scale-[0.98]">View live results</Link>
             <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => resetForNewReport(false)} className="rounded-2xl bg-white py-3 text-xs font-bold ring-1 ring-slate-200">Report another tier / PU</button>
-              {!tg && <button onClick={() => resetForNewReport(true)} className="rounded-2xl bg-white py-3 text-xs font-bold ring-1 ring-slate-200">Demo: act as new citizen</button>}
+              <button onClick={() => again(false)} className="rounded-[20px] bg-white/[0.06] py-3.5 text-[13px] font-medium text-white active:scale-[0.98]">Report another</button>
+              {!tg && <button onClick={() => again(true)} className="rounded-[20px] bg-white/[0.06] py-3.5 text-[13px] font-medium text-white active:scale-[0.98]">Demo: new citizen</button>}
             </div>
           </section>
         )}
 
-        {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-rose-200">{error}</p>}
+        {error && <p className="rounded-2xl bg-rose-500/10 px-4 py-3 text-[13px] text-rose-200 ring-1 ring-rose-500/25">{error}</p>}
       </main>
 
       {step < 4 && (
-        <footer className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-md border-t border-slate-200 bg-white/95 p-3 backdrop-blur">
-          {busy && <p className="mb-2 text-center text-xs text-slate-500">{busy}</p>}
+        <footer className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-md glass px-4 pb-[max(14px,env(safe-area-inset-bottom))] pt-3" style={{ borderWidth: "1px 0 0 0" }}>
+          {busy && <p className="mb-2 text-center text-[12px] text-slate-400">{busy}</p>}
           <div className="flex gap-2">
             {step > 1 && (
-              <button onClick={() => setStep((step - 1) as Step)} className="rounded-2xl bg-slate-100 px-5 py-3.5 text-sm font-bold text-slate-700">Back</button>
+              <button onClick={() => setStep((step - 1) as Step)} className="rounded-[18px] bg-white/[0.08] px-6 py-4 text-[15px] font-semibold text-white active:scale-[0.98]">Back</button>
             )}
-            {step === 1 && (
-              <button disabled={!pu} onClick={() => setStep(2)} className="flex-1 rounded-2xl bg-[#008751] py-3.5 text-sm font-bold text-white disabled:opacity-40">Continue to count →</button>
-            )}
-            {step === 2 && (
-              <button disabled={nums.errs.length > 0} onClick={() => setStep(3)} className="flex-1 rounded-2xl bg-[#008751] py-3.5 text-sm font-bold text-white disabled:opacity-40">Continue to proof →</button>
-            )}
+            {step === 1 && <button disabled={!pu} onClick={() => setStep(2)} className="flex-1 rounded-[18px] bg-emerald-500 py-4 text-[15px] font-semibold text-black transition active:scale-[0.98] disabled:bg-white/[0.08] disabled:text-slate-500">Continue</button>}
+            {step === 2 && <button disabled={nums.errs.length > 0} onClick={() => setStep(3)} className="flex-1 rounded-[18px] bg-emerald-500 py-4 text-[15px] font-semibold text-black transition active:scale-[0.98] disabled:bg-white/[0.08] disabled:text-slate-500">Continue</button>}
             {step === 3 && (
-              <button disabled={!!busy} onClick={submit} className="flex-1 rounded-2xl bg-[#008751] py-3.5 text-sm font-bold text-white disabled:opacity-40">
-                {weight >= 40 ? "Submit evidence-backed report" : "Submit text-only report"}
+              <button disabled={!!busy} onClick={submit} className="flex-1 rounded-[18px] bg-emerald-500 py-4 text-[15px] font-semibold text-black transition active:scale-[0.98] disabled:opacity-50">
+                {weight >= 40 ? "Submit · confidence " + weight : "Submit text-only report"}
               </button>
             )}
           </div>

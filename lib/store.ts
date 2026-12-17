@@ -43,6 +43,7 @@ export interface SurveyResponse {
   votedFor: string | null;
   experience: string | null;
   issues: string[];
+  seeded: boolean;
   createdAt: number;
 }
 
@@ -214,13 +215,37 @@ function seed(): Store {
     }
   }
 
+  // Seeded anonymous exit-survey pulse (fictional, kept separate from tallies)
+  const surveys: SurveyResponse[] = [];
+  const EXP = ["Smooth", "Long delays", "BVAS issues", "Irregularities seen"];
+  const ISS = ["Vote buying", "Late materials", "Intimidation", "Result sheet not posted", "Over-voting"];
+  for (const tier of TIERS) {
+    const pw = PARTIES.map(() => 0.4 + rng() * 1.6);
+    const pwSum = pw.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < 480; i++) {
+      let votedFor: string | null = "prefer-not";
+      if (rng() > 0.14) {
+        let x = rng() * pwSum;
+        for (let j = 0; j < PARTIES.length; j++) {
+          x -= pw[j];
+          if (x <= 0) { votedFor = PARTIES[j].id; break; }
+        }
+      }
+      const e = rng();
+      const experience = e < 0.52 ? EXP[0] : e < 0.78 ? EXP[1] : e < 0.9 ? EXP[2] : EXP[3];
+      const issues = ISS.filter(() => rng() < 0.09);
+      const pu = pus[Math.floor(rng() * pus.length)];
+      surveys.push({ id: newId("svy"), puId: pu.id, tier: tier.id, votedFor, experience, issues, seeded: true, createdAt: t0 + Math.floor(rng() * 1000 * 60 * 85) });
+    }
+  }
+
   return {
     pus,
     puById: new Map(pus.map((p) => [p.id, p])),
     subs,
     userKeys: new Set(),
     mediaHashes: new Map(),
-    surveys: [],
+    surveys,
     cache: new Map(),
     liveSubmissions: 0,
     updatedAt: Date.now(),
@@ -294,17 +319,23 @@ export interface Tally {
   leader: string | null;
   leaderShare: number;
   coverage: number;
+  /** Consensus confidence 0-100 across reported PUs (evidence strength, penalised for disputes). */
+  confidence: number;
+  confSum: number;
 }
 
 function emptyTally(): Tally {
   const votes: Record<string, number> = {};
   PARTY_IDS.forEach((p) => (votes[p] = 0));
-  return { votes, totalValid: 0, puTotal: 0, reported: 0, verified: 0, pending: 0, disputed: 0, leader: null, leaderShare: 0, coverage: 0 };
+  return { votes, totalValid: 0, puTotal: 0, reported: 0, verified: 0, pending: 0, disputed: 0, leader: null, leaderShare: 0, coverage: 0, confidence: 0, confSum: 0 };
 }
 
 function addPU(t: Tally, c: Consensus) {
   t.puTotal += 1;
   if (c.status !== "unreported") t.reported += 1;
+  const lw = c.leading?.weight ?? 0;
+  t.confSum +=
+    c.status === "verified" ? Math.min(1, 0.6 + lw / 750) : c.status === "pending" ? Math.min(0.5, lw / 400) : c.status === "disputed" ? 0.15 : 0;
   if (c.status === "pending") t.pending += 1;
   if (c.status === "disputed") t.disputed += 1;
   if (c.status === "verified" && c.votes) {
@@ -323,6 +354,7 @@ function finish(t: Tally): Tally {
   t.leader = leader;
   t.leaderShare = t.totalValid ? best / t.totalValid : 0;
   t.coverage = t.puTotal ? t.reported / t.puTotal : 0;
+  t.confidence = t.reported ? Math.round((t.confSum / t.reported) * 100) : 0;
   return t;
 }
 
@@ -482,6 +514,7 @@ export interface PUDetail {
   rivals: { votes: Record<string, number>; evidenceCount: number; textOnlyCount: number; weight: number }[];
   evidence: EvidenceItem[];
   leadingWeight: number;
+  breakdown: { video: { count: number; weight: number }; photo: { count: number; weight: number }; gps: { count: number; weight: number } };
   rules: typeof RULES;
 }
 
@@ -527,6 +560,13 @@ export function getPUDetail(puId: string, tier: TierId): PUDetail | null {
     rivals: c.rivals.map((r) => ({ votes: r.votes, evidenceCount: r.evidenceCount, textOnlyCount: r.textOnlyCount, weight: r.weight })),
     evidence,
     leadingWeight: c.leading?.weight ?? 0,
+    breakdown: (() => {
+      const ev = (c.leading?.submissions ?? []).filter((x) => isEvidenceBacked(x));
+      const v = ev.filter((x) => x.hasVideo).length;
+      const p = ev.filter((x) => x.hasPhoto).length;
+      const gp = ev.filter((x) => x.gpsMatch).length;
+      return { video: { count: v, weight: v * 45 }, photo: { count: p, weight: p * 40 }, gps: { count: gp, weight: gp * 15 } };
+    })(),
     rules: RULES,
   };
 }
@@ -643,7 +683,7 @@ export function addSubmission(input: SubmissionInput): SubmitResult {
   if (input.photoHash && hasPhoto) s.mediaHashes.set(input.photoHash, input.userId);
   if (input.survey) {
     // Exit survey is stored separately and NEVER touches the tally.
-    s.surveys.push({ id: newId("svy"), puId: pu.id, tier: input.tier, votedFor: input.survey.votedFor, experience: input.survey.experience, issues: input.survey.issues.slice(0, 8), createdAt: Date.now() });
+    s.surveys.push({ id: newId("svy"), puId: pu.id, tier: input.tier, votedFor: input.survey.votedFor, experience: input.survey.experience, issues: input.survey.issues.slice(0, 8), seeded: false, createdAt: Date.now() });
   }
   s.liveSubmissions += 1;
   s.updatedAt = Date.now();
@@ -673,10 +713,22 @@ export function addSubmission(input: SubmissionInput): SubmitResult {
   };
 }
 
-export function getSurveySummary(tier: TierId) {
+export interface SurveySummary {
+  responses: number;
+  live: number;
+  votedFor: Record<string, number>;
+  experience: Record<string, number>;
+  issues: Record<string, number>;
+}
+
+export function getSurveySummary(tier: TierId): SurveySummary {
   const s = getStore();
   const rows = s.surveys.filter((x) => x.tier === tier);
-  const experience: Record<string, number> = {};
-  for (const r of rows) if (r.experience) experience[r.experience] = (experience[r.experience] ?? 0) + 1;
-  return { responses: rows.length, experience };
+  const out: SurveySummary = { responses: rows.length, live: rows.filter((r) => !r.seeded).length, votedFor: {}, experience: {}, issues: {} };
+  for (const r of rows) {
+    if (r.votedFor) out.votedFor[r.votedFor] = (out.votedFor[r.votedFor] ?? 0) + 1;
+    if (r.experience) out.experience[r.experience] = (out.experience[r.experience] ?? 0) + 1;
+    for (const x of r.issues) out.issues[x] = (out.issues[x] ?? 0) + 1;
+  }
+  return out;
 }
