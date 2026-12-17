@@ -1,0 +1,1 @@
+Inter (Regular 400 / Bold 700, static Latin subsets) by Rasmus Andersson — https://rsms.me/inter — licensed under the SIL Open Font License 1.1. Used by `/api/share-card` so bold weights render crisply.

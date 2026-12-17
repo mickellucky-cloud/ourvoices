@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Bundle the official INEC directory snapshot with the API functions.
   outputFileTracingIncludes: {
-    "/api/**/*": ["./data/inec/**/*"],
+    "/api/**/*": ["./data/inec/**/*", "./assets/fonts/**/*"],
     "/share/**/*": ["./data/inec/**/*"],
   },
 };

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { isTier } from "@/lib/data";
 import { SITE_HOST, getSnapshot, isScope, type SnapStatus } from "@/lib/snapshot";
@@ -12,6 +14,17 @@ const TONE: Record<SnapStatus, { fg: string; bg: string; ring: string }> = {
   unreported: { fg: "#cbd5e1", bg: "rgba(148,163,184,0.12)", ring: "rgba(148,163,184,0.35)" },
 };
 
+type OgFont = { name: string; data: Buffer; weight: 400 | 700; style: "normal" };
+let fontsP: Promise<OgFont[]> | null = null;
+/** Static Inter Regular + Bold (SIL OFL) so bold weights render crisply instead of the default regular-only face. */
+function loadFonts(): Promise<OgFont[]> {
+  fontsP ??= Promise.all([
+    readFile(join(process.cwd(), "assets/fonts/Inter-Regular.ttf")).then((data) => ({ name: "Inter", data, weight: 400 as const, style: "normal" as const })),
+    readFile(join(process.cwd(), "assets/fonts/Inter-Bold.ttf")).then((data) => ({ name: "Inter", data, weight: 700 as const, style: "normal" as const })),
+  ]).catch(() => []);
+  return fontsP;
+}
+
 // GET /api/share-card?scope=pu|state|national&id=...&tier=... -> 1200x630 tamper-evident PNG
 export async function GET(req: Request) {
   const u = new URL(req.url);
@@ -24,11 +37,12 @@ export async function GET(req: Request) {
   const tone = TONE[snap.status];
   const fp = snap.fingerprint;
   const fpShow = fp.slice(0, 16) + "…" + fp.slice(-16);
+  const fonts = await loadFonts();
   const titleSize = snap.title.length > 46 ? 40 : snap.title.length > 34 ? 48 : 58;
 
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", backgroundColor: "#05070b", backgroundImage: "radial-gradient(900px 520px at 0% 0%, rgba(16,185,129,0.28), transparent 60%), radial-gradient(800px 520px at 100% 0%, rgba(56,120,200,0.22), transparent 60%)", color: "#f8fafc", padding: 48, fontFamily: "sans-serif" }}>
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", backgroundColor: "#05070b", backgroundImage: "radial-gradient(900px 520px at 0% 0%, rgba(16,185,129,0.28), transparent 60%), radial-gradient(800px 520px at 100% 0%, rgba(56,120,200,0.22), transparent 60%)", color: "#f8fafc", padding: 48, fontFamily: fonts.length ? "Inter" : "sans-serif" }}>
         {/* header */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center" }}>
@@ -107,6 +121,6 @@ export async function GET(req: Request) {
         </div>
       </div>
     ),
-    { width: 1200, height: 630, headers: { "Cache-Control": "public, max-age=30, s-maxage=30", "X-Snapshot-Fingerprint": fp } },
+    { width: 1200, height: 630, fonts: fonts.length ? fonts : undefined, headers: { "Cache-Control": "public, max-age=30, s-maxage=30", "X-Snapshot-Fingerprint": fp } },
   );
 }
