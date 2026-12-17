@@ -17,9 +17,19 @@ export const ZONE_COLORS: Record<Zone, string> = {
 
 export type MapMode = "leader" | "coverage";
 
+const BASE = "url(#stateFill)";
+const HOVER = "url(#stateHover)";
+const ACTIVE = "#10b981";
+const BORDER = "rgba(148,163,184,0.5)";
+
 export default function NigeriaMap({ states, selected, onSelect, mode, zone }: { states: StateResult[]; selected: string | null; onSelect: (code: string) => void; mode: MapMode; zone: Zone | null }) {
   const [hover, setHover] = useState<string | null>(null);
   const [centers, setCenters] = useState<Record<string, { x: number; y: number }>>({});
+  const [k, setK] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+  const drag = useRef<{ x: number; y: number; px: number; py: number; moved: boolean } | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const refs = useRef<Record<string, SVGPathElement | null>>({});
   const byCode = new Map(states.map((s) => [s.code, s]));
 
@@ -31,101 +41,187 @@ export default function NigeriaMap({ states, selected, onSelect, mode, zone }: {
       const b = el.getBBox();
       c[sp.code] = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
     }
+    // small manual nudges for legibility in tightly packed southern states
+    if (c.LA) c.LA = { x: c.LA.x + 4, y: c.LA.y - 2 };
     setCenters(c);
   }, []);
+
+  const clampPan = (x: number, y: number, kk: number) => {
+    const mx = (MAP_WIDTH * (kk - 1)) / 2, my = (MAP_HEIGHT * (kk - 1)) / 2;
+    return { x: Math.max(-mx, Math.min(mx, x)), y: Math.max(-my, Math.min(my, y)) };
+  };
+  const zoomTo = (kk: number) => { const nk = Math.max(1, Math.min(4, kk)); setK(nk); setPan((p) => clampPan(p.x, p.y, nk)); };
+  const reset = () => { setK(1); setPan({ x: 0, y: 0 }); };
+
+  // Glide-focus the selected state when zoomed in
+  useEffect(() => {
+    if (!selected || k === 1 || !centers[selected]) return;
+    const c = centers[selected];
+    setPan(clampPan((MAP_WIDTH / 2 - c.x) * k, (MAP_HEIGHT / 2 - c.y) * k, k));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected]);
+
+  const toUnits = (dx: number) => { const w = svgRef.current?.clientWidth || MAP_WIDTH; return (dx * (MAP_WIDTH + 8)) / w; };
 
   const focus = hover ?? selected;
   const fs = focus ? byCode.get(focus) : undefined;
   const info = focus ? STATE_BY_CODE[focus] : undefined;
+  const transform = "translate(" + pan.x + "px," + pan.y + "px) translate(" + MAP_WIDTH / 2 + "px," + MAP_HEIGHT / 2 + "px) scale(" + k + ") translate(" + -MAP_WIDTH / 2 + "px," + -MAP_HEIGHT / 2 + "px)";
+
+  const btn = "glide press flex h-9 w-9 items-center justify-center rounded-full glass-strong text-[17px] font-medium text-slate-100 hover:text-white";
 
   return (
-    <div className="relative">
-      <svg viewBox={"-4 -4 " + (MAP_WIDTH + 8) + " " + (MAP_HEIGHT + 8)} className="h-auto w-full" role="img" aria-label="Geographic map of Nigeria's 36 states and the FCT">
+    <div className="relative overflow-hidden rounded-[18px] bg-[radial-gradient(ellipse_at_50%_40%,rgba(30,52,75,0.35),transparent_70%)]">
+      <svg
+        ref={svgRef}
+        viewBox={"-4 -4 " + (MAP_WIDTH + 8) + " " + (MAP_HEIGHT + 8)}
+        className={"h-auto w-full touch-none select-none " + (k > 1 ? (dragging ? "cursor-grabbing" : "cursor-grab") : "")}
+        role="img"
+        aria-label="Geographic map of Nigeria's 36 states and the FCT"
+        onPointerDown={(e) => { if (k === 1) return; drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y, moved: false }; }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d) return;
+          const dx = e.clientX - d.x, dy = e.clientY - d.y;
+          if (Math.abs(dx) + Math.abs(dy) > 4) { d.moved = true; setDragging(true); }
+          if (d.moved) setPan(clampPan(d.px + toUnits(dx), d.py + toUnits(dy), k));
+        }}
+        onPointerUp={() => { setTimeout(() => { drag.current = null; setDragging(false); }, 0); }}
+        onPointerLeave={() => { drag.current = null; setDragging(false); }}
+        onWheel={(e) => { if (e.ctrlKey || e.metaKey) zoomTo(k * (e.deltaY < 0 ? 1.2 : 1 / 1.2)); }}
+      >
         <defs>
-          <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="3" result="b" />
+          <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="4" result="b" />
             <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
           </filter>
-          <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="7" stroke="rgba(255,255,255,0.045)" strokeWidth="2" />
-          </pattern>
+          <linearGradient id="stateFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#21324a" /><stop offset="1" stopColor="#172233" /></linearGradient>
+          <linearGradient id="stateHover" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2a4766" /><stop offset="1" stopColor="#1e344b" /></linearGradient>
+          <filter id="lift" x="-10%" y="-10%" width="120%" height="120%">
+            <feDropShadow dx="0" dy="6" stdDeviation="8" floodColor="#000" floodOpacity="0.55" />
+          </filter>
         </defs>
-        {STATE_PATHS.map((sp) => {
-          const code = sp.code;
-          const r = byCode.get(code);
-          const st = STATE_BY_CODE[code];
-          let fill = "#18212c";
-          let op = 1;
-          if (r && r.reported > 0) {
-            if (mode === "leader" && r.leader && PARTY_BY_ID[r.leader]) {
-              fill = PARTY_BY_ID[r.leader].color;
-              op = 0.3 + Math.min(1, r.coverage * 6) * 0.6;
-            } else {
-              fill = "#22c55e";
-              op = 0.15 + Math.min(1, r.coverage * 6) * 0.75;
-            }
-          }
-          const dim = zone && st?.zone !== zone;
-          const sel = selected === code;
-          const hov = hover === code;
-          return (
-            <g key={code} className="tile" style={{ opacity: dim ? 0.18 : 1 }} onClick={() => onSelect(code)} onMouseEnter={() => setHover(code)} onMouseLeave={() => setHover(null)} role="button" aria-label={sp.title}>
-              <path ref={(el) => { refs.current[code] = el; }} d={sp.d} fill={fill} fillOpacity={op} stroke={zone && !dim ? ZONE_COLORS[st.zone] : "rgba(255,255,255,0.24)"} strokeWidth={0.8} strokeLinejoin="round" />
-              {(!r || r.reported === 0) && <path d={sp.d} fill="url(#hatch)" pointerEvents="none" />}
-              {(sel || hov) && <path d={sp.d} fill="none" stroke={sel ? "#22c55e" : "rgba(255,255,255,0.75)"} strokeWidth={sel ? 2.4 : 1.4} filter={sel ? "url(#glow)" : undefined} pointerEvents="none" />}
-            </g>
-          );
-        })}
-        {STATE_PATHS.map((sp) =>
-          centers[sp.code] ? (
-            <text key={"t" + sp.code} x={centers[sp.code].x} y={centers[sp.code].y + 3} textAnchor="middle" fontSize={9.5} fontWeight={600} letterSpacing="0.06em" fill={selected === sp.code ? "#bbf7d0" : "rgba(230,237,243,0.62)"} pointerEvents="none" className="select-none">
-              {sp.code === "FC" ? "FCT" : sp.code}
-            </text>
-          ) : null,
-        )}
+        <g style={{ transform, transformOrigin: "0 0", transition: dragging ? "none" : "transform 320ms cubic-bezier(0.22,1,0.36,1)" }}>
+          <g filter="url(#lift)">
+            {STATE_PATHS.map((sp) => {
+              const code = sp.code;
+              const r = byCode.get(code);
+              const st = STATE_BY_CODE[code];
+              const sel = selected === code;
+              const hov = hover === code;
+              let fill = hov ? HOVER : BASE;
+              let op = 1;
+              if (r && r.reported > 0 && !sel) {
+                if (mode === "leader" && r.leader && PARTY_BY_ID[r.leader]) fill = PARTY_BY_ID[r.leader].color;
+                else fill = "#22c55e";
+                op = 0.35 + Math.min(1, r.coverage * 6) * 0.55;
+              }
+              if (sel) fill = ACTIVE;
+              const dim = zone && st?.zone !== zone;
+              return (
+                <g key={code} className="tile" style={{ opacity: dim ? 0.22 : 1 }}
+                  onClick={() => { if (!drag.current?.moved) onSelect(code); }}
+                  onMouseEnter={() => setHover(code)} onMouseLeave={() => setHover(null)} role="button" aria-label={sp.title}>
+                  <path ref={(el) => { refs.current[code] = el; }} d={sp.d} fill={fill} fillOpacity={sel ? 0.92 : op}
+                    stroke={zone && !dim ? ZONE_COLORS[st.zone] : BORDER} strokeWidth={zone && !dim ? 1.3 : 0.9} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                </g>
+              );
+            })}
+          </g>
+          {selected && STATE_PATHS.filter((sp) => sp.code === selected).map((sp) => (
+            <path key="sel" d={sp.d} fill="none" stroke="#6ee7b7" strokeWidth={2} vectorEffect="non-scaling-stroke" filter="url(#glow)" pointerEvents="none" />
+          ))}
+          {hover && hover !== selected && STATE_PATHS.filter((sp) => sp.code === hover).map((sp) => (
+            <path key="hov" d={sp.d} fill="none" stroke="rgba(226,232,240,0.85)" strokeWidth={1.4} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+          ))}
+          {STATE_PATHS.map((sp) =>
+            centers[sp.code] ? (
+              <text key={"t" + sp.code} x={centers[sp.code].x} y={centers[sp.code].y + 3.5 / k} textAnchor="middle" fontSize={10.5 / Math.sqrt(k)} strokeWidth={2.6 / Math.sqrt(k)} fontWeight={700} letterSpacing="0.04em"
+                fill={selected === sp.code ? "#ecfdf5" : hover === sp.code ? "#ffffff" : "rgba(226,232,240,0.88)"} pointerEvents="none" className="map-label">
+                {sp.code === "FC" ? "FCT" : sp.code}
+              </text>
+            ) : null,
+          )}
+        </g>
       </svg>
 
-      {info && (
-        <div className="pointer-events-none absolute right-2 top-2 w-60 rounded-xl glass p-3 text-xs shadow-2xl rise">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-white">{info.name}</span>
-            <span className="font-mono text-[10px] text-slate-500">NG-{info.code} · INEC {String(info.inecId).padStart(2, "0")}</span>
-          </div>
-          <p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-400">
-            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: ZONE_COLORS[info.zone] }} />
-            {info.zone} · capital {info.capital}
-          </p>
-          {fs && (
-            <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 tabular-nums">
-              <span className="text-slate-500">LGAs · Wards</span>
-              <span className="text-right text-white">{fmt(fs.lgas)} · {fmt(fs.wards)}</span>
-              <span className="text-slate-500">Polling units</span>
-              <span className="text-right text-white">{fmt(fs.puTotal)}</span>
-              <span className="text-slate-500">Citizen-reported</span>
-              <span className="text-right text-white">{fmt(fs.reported)} <span className="text-slate-500">({pct(fs.reported, fs.puTotal)})</span></span>
-              <span className="text-slate-500">Verified · Disputed</span>
-              <span className="text-right"><span className="text-emerald-300">{fs.verified}</span> · <span className="text-rose-400">{fs.disputed}</span></span>
-              <span className="text-slate-500">Leading</span>
-              <span className="text-right text-white">{fs.leader ? fs.leader + " · " + (fs.leaderShare * 100).toFixed(1) + "%" : "Awaiting reports"}</span>
+      {/* Zoom controls */}
+      <div className="absolute right-3 top-3 flex flex-col gap-1.5">
+        <button aria-label="Zoom in" onClick={() => zoomTo(k * 1.5)} className={btn}>+</button>
+        <button aria-label="Zoom out" onClick={() => zoomTo(k / 1.5)} className={btn}>−</button>
+        <button aria-label="Reset view" onClick={reset} className={btn + " text-[11px]"} title="Reset">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
+        </button>
+        <span className="mt-0.5 text-center font-mono text-[10px] tabular-nums text-slate-400">{k.toFixed(1)}×</span>
+      </div>
+
+      {/* Liquid Glass state HUD */}
+      <div className="pointer-events-none absolute bottom-3 right-3 w-[224px] rounded-[16px] glass-strong p-3 text-xs">
+        {info && fs ? (
+          <div key={info.code} className="rise">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[14px] font-semibold tracking-tight text-white">{info.name}</span>
+              <span className="rounded-full bg-white/[0.08] px-2 py-0.5 font-mono text-[10px] text-slate-300">NG-{info.code}</span>
             </div>
-          )}
-        </div>
-      )}
+            <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: ZONE_COLORS[info.zone] }} />
+              {info.zone} · {info.capital}
+            </p>
+            <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-center">
+              {[["LGAs", fs.lgas], ["Wards", fs.wards], ["PUs", fs.puTotal]].map(([kk, v]) => (
+                <div key={kk as string} className="rounded-[10px] bg-white/[0.05] py-1.5">
+                  <p className="text-[13px] font-semibold tabular-nums text-white">{fmt(v as number)}</p>
+                  <p className="text-[9.5px] uppercase tracking-wider text-slate-500">{kk}</p>
+                </div>
+              ))}
+            </div>
+            <div className="mt-2 flex justify-between text-[11px] tabular-nums">
+              <span className="text-slate-500">Reported</span>
+              <span className="text-slate-200">{fmt(fs.reported)} <span className="text-slate-500">· {pct(fs.reported, fs.puTotal)}</span></span>
+            </div>
+            <div className="mt-1 flex justify-between font-mono text-[10.5px] tabular-nums text-slate-500">
+              <span>INEC #{String(info.inecId).padStart(2, "0")}</span>
+              <span>{info.lat.toFixed(3)}°N {info.lng.toFixed(3)}°E</span>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <p className="label-caps">State HUD</p>
+            <p className="mt-1 text-[12px] leading-snug text-slate-300">Hover or tap a state for its official INEC LGAs, wards &amp; polling units.</p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-export function ZoneFilter({ zone, onZone }: { zone: Zone | null; onZone: (z: Zone | null) => void }) {
-  const base = "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition hairline ";
+export function ZoneGrid({ states, zone, onZone, stateZone }: { states: StateResult[]; zone: Zone | null; onZone: (z: Zone | null) => void; stateZone: (code: string) => Zone | undefined }) {
   return (
-    <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
-      <button onClick={() => onZone(null)} className={base + (zone === null ? "bg-white/[0.12] text-white" : "text-slate-400 hover:text-slate-200")}>All zones</button>
-      {ZONES.map((z) => (
-        <button key={z} onClick={() => onZone(zone === z ? null : z)} className={base + (zone === z ? "bg-white/[0.12] text-white" : "text-slate-400 hover:text-slate-200")}>
-          <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: ZONE_COLORS[z] }} />
-          {z}
-        </button>
-      ))}
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {ZONES.map((z) => {
+        const ss = states.filter((s) => stateZone(s.code) === z);
+        const pu = ss.reduce((n, s) => n + s.puTotal, 0);
+        const rep = ss.reduce((n, s) => n + s.reported, 0);
+        const on = zone === z;
+        return (
+          <button key={z} onClick={() => onZone(on ? null : z)}
+            className={"glide press rounded-[14px] p-3 text-left " + (on ? "bg-white/[0.09] ring-1 ring-inset" : "card-inset hover:bg-white/[0.06]")}
+            style={on ? { boxShadow: "inset 0 0 0 1px " + ZONE_COLORS[z] + "99, 0 0 24px -8px " + ZONE_COLORS[z] } : undefined}>
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-white">
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: ZONE_COLORS[z], boxShadow: "0 0 8px " + ZONE_COLORS[z] }} />
+                {z}
+              </span>
+              <span className="text-[10.5px] tabular-nums text-slate-500">{ss.length} st.</span>
+            </div>
+            <p className="mt-1.5 text-[17px] font-semibold leading-none tabular-nums text-white">{fmt(pu)} <span className="text-[10.5px] font-normal text-slate-500">PUs</span></p>
+            <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/[0.07]">
+              <div className="h-full rounded-full glide" style={{ width: Math.max(rep ? 2 : 0, (rep / Math.max(1, pu)) * 100) + "%", backgroundColor: ZONE_COLORS[z] }} />
+            </div>
+            <p className="mt-1 text-[10.5px] tabular-nums text-slate-500">{pct(rep, pu)} reporting</p>
+          </button>
+        );
+      })}
     </div>
   );
 }

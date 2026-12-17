@@ -128,7 +128,7 @@ const EXPERIENCES = ["Smooth", "Long delays", "BVAS issues", "Irregularities see
 const ISSUES = ["Vote buying", "Late materials", "Intimidation", "Result sheet not posted", "Over-voting"];
 
 function Card({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={"rounded-[20px] bg-[#11161d] hairline " + (className ?? "")}>{children}</div>;
+  return <div className={"rounded-[20px] glass " + (className ?? "")}>{children}</div>;
 }
 
 function Chip({ on, onClick, children, tone }: { on: boolean; onClick: () => void; children: React.ReactNode; tone?: "rose" }) {
@@ -161,6 +161,7 @@ export default function MiniApp() {
   const [pus, setPus] = useState<PUOpt[]>([]);
   const [near, setNear] = useState<Near[]>([]);
   const [totals, setTotals] = useState<{ lgas: number; wards: number; pollingUnits: number } | null>(null);
+  const [stateCounts, setStateCounts] = useState<Record<string, { lgas: number; wards: number; pollingUnits: number }>>({});
   const [gps, setGps] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
   const [gpsMsg, setGpsMsg] = useState("");
   const [pending, setPending] = useState<{ l: string; w: string; p: string } | null>(null);
@@ -189,7 +190,7 @@ export default function MiniApp() {
       try { w.setHeaderColor?.("#07090D"); w.setBackgroundColor?.("#07090D"); } catch {}
       setTg(w);
     }
-    fetch("/api/inec/directory").then((r) => r.json()).then((j: { totals: { lgas: number; wards: number; pollingUnits: number } }) => setTotals(j.totals)).catch(() => setError("Could not reach the INEC directory. Check your connection."));
+    fetch("/api/inec/directory").then((r) => r.json()).then((j: { totals: { lgas: number; wards: number; pollingUnits: number }; states: { code: string; lgas: number; wards: number; pollingUnits: number }[] }) => { setTotals(j.totals); setStateCounts(Object.fromEntries(j.states.map((s) => [s.code, s]))); }).catch(() => setError("Could not reach the INEC directory. Check your connection."));
   }, []);
 
   useEffect(() => {
@@ -347,25 +348,37 @@ export default function MiniApp() {
   const sel = "w-full appearance-none rounded-2xl bg-white/[0.05] px-4 py-3.5 text-[15px] text-white outline-none hairline transition focus:bg-white/[0.08] disabled:text-slate-600";
   const numIn = "w-full bg-transparent text-center text-[22px] font-semibold tabular-nums text-white outline-none placeholder:text-slate-600";
 
+  const Row = ({ label, value, hint, disabled, children }: { label: string; value: string; hint?: string; disabled?: boolean; children: React.ReactNode }) => (
+    <label className={"relative flex min-h-[52px] items-center gap-3 px-4 py-2.5 " + (disabled ? "opacity-45" : "active:bg-white/[0.04]")}>
+      <span className="w-[86px] shrink-0 text-[13px] text-slate-400">{label}</span>
+      <span className="min-w-0 flex-1 text-right">
+        <span className={"block truncate text-[14.5px] " + (value ? "font-medium text-white" : "text-slate-500")}>{value || "Select"}</span>
+        {hint && <span className="block text-[10.5px] tabular-nums text-slate-500">{hint}</span>}
+      </span>
+      <span className="text-[17px] text-slate-600">›</span>
+      {children}
+    </label>
+  );
+  const overlay = "absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0 disabled:cursor-not-allowed";
+  const sc = stateCode ? stateCounts[stateCode] : undefined;
+
   return (
-    <div className="mx-auto min-h-screen max-w-md pb-36">
-      <header className="sticky top-0 z-20 glass px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))]" style={{ borderWidth: "0 0 1px 0" }}>
+    <div className="mx-auto min-h-screen max-w-[430px] pb-32 md:my-6 md:min-h-[calc(100vh-48px)] md:overflow-hidden md:rounded-[36px] md:glass">
+      <header className="sticky top-0 z-20 glass-strong px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))]" style={{ borderWidth: "0 0 1px 0", borderRadius: 0 }}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Emblem size={32} />
             <div>
-              <p className="text-[15px] font-semibold leading-tight text-white">weRev Reporter</p>
-              <p className="font-mono text-[10px] tracking-[0.12em] text-emerald-300/90">{tg ? "TELEGRAM · " + (tg.initDataUnsafe.user?.first_name ?? "CITIZEN").toUpperCase() : "WEB REPORTER"}</p>
+              <p className="display text-[16px] leading-tight text-white">weRev Reporter</p>
+              <p className="flex items-center gap-1.5 font-mono text-[9.5px] tracking-[0.12em] text-emerald-300/90"><span className="live-dot h-1.5 w-1.5 rounded-full bg-emerald-400" />{tg ? "TELEGRAM · " + (tg.initDataUnsafe.user?.first_name ?? "CITIZEN").toUpperCase() : "WEB REPORTER · INEC DIRECTORY"}</p>
             </div>
           </div>
-          <Link href="/" className="rounded-full bg-white/[0.06] px-3 py-1.5 text-[12px] font-medium text-slate-300">Live results</Link>
+          <Link href="/" className="glide press rounded-full bg-white/[0.07] px-3 py-1.5 text-[12px] font-medium text-slate-200 hairline">Live results</Link>
         </div>
-        <div className="mt-3 flex gap-1.5">
+        <div className="relative mt-3 grid grid-cols-4 rounded-full bg-white/[0.05] p-1 hairline">
+          <span className="glide absolute bottom-1 top-1 rounded-full bg-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]" style={{ left: "calc(" + (step - 1) * 25 + "% + 4px)", width: "calc(25% - 8px)" }} />
           {STEPS.map((s, i) => (
-            <div key={s} className="flex-1">
-              <div className={"h-1 rounded-full transition " + (i + 1 <= step ? "bg-emerald-400" : "bg-white/[0.08]")} />
-              <p className={"mt-1 text-[10px] font-medium " + (i + 1 === step ? "text-white" : "text-slate-500")}>{s}</p>
-            </div>
+            <span key={s} className={"relative z-10 py-1 text-center text-[11.5px] font-medium " + (i + 1 === step ? "text-white" : i + 1 < step ? "text-emerald-300" : "text-slate-500")}>{i + 1 < step ? "✓ " : ""}{s}</span>
           ))}
         </div>
       </header>
@@ -373,55 +386,97 @@ export default function MiniApp() {
       <main className="space-y-3 px-4 pt-4">
         {step === 1 && (
           <section className="space-y-3 rise">
-            <div>
-              <h2 className="text-[24px] font-semibold tracking-tight text-white">Your polling unit</h2>
-              <p className="mt-1 text-[13px] text-slate-400">Official INEC directory · {totals ? fmt(totals.pollingUnits) + " PUs · " + fmt(totals.wards) + " wards · " + fmt(totals.lgas) + " LGAs" : "loading…"}</p>
+            <div className="px-1">
+              <h2 className="display text-[26px] leading-tight text-white">Your polling unit</h2>
+              <p className="mt-0.5 text-[12.5px] tabular-nums text-slate-400">INEC directory · {totals ? fmt(totals.pollingUnits) + " PUs · " + fmt(totals.wards) + " wards · " + fmt(totals.lgas) + " LGAs" : "loading…"}</p>
             </div>
-            <Card className="p-4">
-              <button onClick={locate} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3.5 text-[15px] font-semibold text-black active:scale-[0.98]">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg>
-                Find nearest INEC polling unit
-              </button>
-              {gpsMsg && <p className="mt-2 text-center text-[12px] text-slate-400">{gpsMsg}</p>}
+
+            <Card className="relative overflow-hidden p-4">
+              <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-emerald-500/15 blur-2xl" />
+              <div className="flex items-center gap-4">
+                <div className="relative flex h-14 w-14 shrink-0 items-center justify-center">
+                  <span className="radar-ring absolute inset-0 rounded-full border border-emerald-400/60" />
+                  <span className="radar-ring d2 absolute inset-0 rounded-full border border-emerald-400/60" />
+                  <span className="radar-ring d3 absolute inset-0 rounded-full border border-emerald-400/60" />
+                  <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/20 ring-1 ring-emerald-400/50">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6ee7b7" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg>
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-semibold text-white">GPS radar</p>
+                  <p className="text-[12px] leading-snug text-slate-400">{gpsMsg || "Match your location to " + (totals ? fmt(totals.pollingUnits) : "") + " INEC PUs · within 500 m earns +15."}</p>
+                </div>
+              </div>
+              <button onClick={locate} className="cta press mt-3.5 w-full rounded-full py-3 text-[15px] font-semibold">Find nearest INEC polling unit</button>
               {near.length > 1 && (
-                <div className="mt-3 space-y-1">
-                  {near.map((n) => (
-                    <button key={n.code} onClick={() => choose(n)} className={"flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[12px] transition " + (puCode === n.code ? "bg-emerald-500/15 text-white" : "bg-white/[0.03] text-slate-300")}>
-                      <span className="min-w-0 truncate">{n.name}</span>
-                      <span className="ml-2 shrink-0 font-mono text-[10px] text-slate-500">{n.distanceKm < 1 ? Math.round(n.distanceKm * 1000) + " m" : n.distanceKm.toFixed(1) + " km"}</span>
+                <div className="sep mt-3 overflow-hidden rounded-[14px] card-inset">
+                  {near.map((nn) => (
+                    <button key={nn.code} onClick={() => choose(nn)} className={"glide flex w-full items-center justify-between px-3 py-2 text-left text-[12px] " + (puCode === nn.code ? "bg-emerald-500/15 text-white" : "text-slate-300")}>
+                      <span className="min-w-0 truncate">{nn.name}</span>
+                      <span className="ml-2 shrink-0 font-mono text-[10.5px] tabular-nums text-slate-500">{nn.distanceKm < 1 ? Math.round(nn.distanceKm * 1000) + " m" : nn.distanceKm.toFixed(1) + " km"}</span>
                     </button>
                   ))}
                 </div>
               )}
             </Card>
-            <Card className="space-y-2 p-4">
-              <p className="label-caps">Or select manually</p>
-              <select className={sel} value={stateCode} onChange={(e) => { setPending(null); setStateCode(e.target.value); }}>
-                <option value="">State…</option>
-                {[...STATES].sort((a, b) => a.name.localeCompare(b.name)).map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
-              </select>
-              <select className={sel} value={lgaCode} disabled={!lgas.length} onChange={(e) => { setPending(null); setLgaCode(e.target.value); }}>
-                <option value="">Local Government Area…</option>
-                {lgas.map((l) => <option key={l.code} value={l.code}>{l.code} · {titleCase(l.name)}</option>)}
-              </select>
-              <select className={sel} value={wardCode} disabled={!wards.length} onChange={(e) => { setPending(null); setWardCode(e.target.value); }}>
-                <option value="">Ward / Registration Area…</option>
-                {wards.map((w) => <option key={w.code} value={w.code}>{w.code} · {titleCase(w.name)}</option>)}
-              </select>
-              <select className={sel} value={puCode} disabled={!pus.length} onChange={(e) => setPuCode(e.target.value)}>
-                <option value="">Polling Unit…</option>
-                {pus.map((p) => <option key={p.code} value={p.code}>{p.code.split("/")[3]} · {p.name}</option>)}
-              </select>
-            </Card>
-            {pu && st && (
-              <Card className="p-4 rise">
-                <p className="label-caps">Selected · INEC code</p>
-                <p className="mt-1 font-mono text-[15px] text-emerald-300">{pu.code}</p>
-                <p className="mt-1 text-[14px] font-medium text-white">{pu.name}</p>
-                <p className="text-[12px] text-slate-400">{ward && titleCase(ward.name)} · {lga && titleCase(lga.name)} · {st.name}</p>
-                <p className="mt-2 text-[11px] text-slate-500">{pu.lat != null ? "INEC coordinates " + pu.lat.toFixed(4) + ", " + pu.lng?.toFixed(4) + (gpsDist != null ? " · you are " + (gpsDist < 1 ? Math.round(gpsDist * 1000) + " m" : gpsDist.toFixed(1) + " km") + " away" : "") : "INEC has not published coordinates for this PU — GPS weight unavailable."}</p>
-                <p className="mt-2 text-[11px] text-slate-500">Status: Awaiting Election Day Reports until citizens submit.</p>
-              </Card>
+
+            <div>
+              <p className="label-caps mb-1.5 px-1">Quick state</p>
+              <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
+                {["LA", "FC", "KN", "RI", "OY", "KD", "EN"].map((c) => {
+                  const s = STATES.find((x) => x.code === c)!;
+                  return <button key={c} onClick={() => { setPending(null); setStateCode(c); haptic("select"); }} className={"glide press shrink-0 rounded-full px-3.5 py-2 text-[13px] font-medium " + (stateCode === c ? "cta" : "bg-white/[0.06] text-slate-200 hairline")}>{c === "FC" ? "FCT" : s.name}</button>;
+                })}
+              </div>
+            </div>
+
+            <div>
+              <p className="label-caps mb-1.5 px-1">Or select manually</p>
+              <div className="sep overflow-hidden rounded-2xl glass">
+                <Row label="State" value={st?.name ?? ""} hint={sc ? fmt(sc.lgas) + " LGAs · " + fmt(sc.wards) + " wards · " + fmt(sc.pollingUnits) + " PUs" : "36 states + FCT"}>
+                  <select className={overlay} value={stateCode} onChange={(e) => { setPending(null); setStateCode(e.target.value); }}>
+                    <option value="">State…</option>
+                    {[...STATES].sort((x, y) => x.name.localeCompare(y.name)).map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+                  </select>
+                </Row>
+                <Row label="LGA" value={lga ? titleCase(lga.name) : ""} hint={lga ? "LGA " + lga.code + " · " + fmt(lga.n ?? 0) + " PUs" : lgas.length ? lgas.length + " LGAs" : undefined} disabled={!lgas.length}>
+                  <select className={overlay} value={lgaCode} disabled={!lgas.length} onChange={(e) => { setPending(null); setLgaCode(e.target.value); }}>
+                    <option value="">Local Government Area…</option>
+                    {lgas.map((l) => <option key={l.code} value={l.code}>{l.code} · {titleCase(l.name)}</option>)}
+                  </select>
+                </Row>
+                <Row label="Ward" value={ward ? titleCase(ward.name) : ""} hint={ward ? "RA " + ward.code + " · " + fmt(ward.n ?? 0) + " PUs" : wards.length ? wards.length + " wards" : undefined} disabled={!wards.length}>
+                  <select className={overlay} value={wardCode} disabled={!wards.length} onChange={(e) => { setPending(null); setWardCode(e.target.value); }}>
+                    <option value="">Ward / Registration Area…</option>
+                    {wards.map((w) => <option key={w.code} value={w.code}>{w.code} · {titleCase(w.name)}</option>)}
+                  </select>
+                </Row>
+                <Row label="Polling unit" value={pu ? pu.name : ""} hint={pu ? pu.code : pus.length ? pus.length + " polling units" : undefined} disabled={!pus.length}>
+                  <select className={overlay} value={puCode} disabled={!pus.length} onChange={(e) => setPuCode(e.target.value)}>
+                    <option value="">Polling Unit…</option>
+                    {pus.map((p) => <option key={p.code} value={p.code}>{p.code.split("/")[3]} · {p.name}</option>)}
+                  </select>
+                </Row>
+              </div>
+            </div>
+
+            {pu && st ? (
+              <div className="rise flex items-center gap-3 rounded-full glass-strong py-2 pl-2 pr-4 ring-1 ring-emerald-400/30">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">✓</span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-semibold text-white">{pu.name}</p>
+                  <p className="truncate font-mono text-[10.5px] tabular-nums text-slate-400">{pu.code} · {st.name}{gpsDist != null ? " · " + (gpsDist < 1 ? Math.round(gpsDist * 1000) + " m" : gpsDist.toFixed(1) + " km") : ""}</p>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                {[["1", "Locate PU"], ["2", "Enter count"], ["3", "Add proof"]].map(([k, v]) => (
+                  <div key={k} className="card-inset px-3 py-2.5">
+                    <p className="font-mono text-[10px] text-emerald-300">STEP {k}</p>
+                    <p className="text-[12px] font-medium text-slate-200">{v}</p>
+                  </div>
+                ))}
+              </div>
             )}
           </section>
         )}
@@ -432,8 +487,10 @@ export default function MiniApp() {
               <h2 className="text-[24px] font-semibold tracking-tight text-white">Announced result</h2>
               <p className="mt-1 text-[13px] text-slate-400">Copy the figures read out at {pu?.name ?? "your PU"}.</p>
             </div>
-            <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
-              {TIERS.map((t) => <Chip key={t.id} on={tier === t.id} onClick={() => setTier(t.id)}>{t.label}</Chip>)}
+            <div className="no-scrollbar -mx-4 overflow-x-auto px-4">
+              <div className="inline-flex rounded-full bg-white/[0.05] p-1 hairline">
+                {TIERS.map((t) => <button key={t.id} onClick={() => setTier(t.id)} className={"glide shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium " + (tier === t.id ? "bg-white/[0.14] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]" : "text-slate-400")}>{t.label}</button>)}
+              </div>
             </div>
             {race && race.constituencies.length > 0 && (
               <select className={sel} value={constituency} onChange={(e) => setConstituency(e.target.value)}>
@@ -451,7 +508,7 @@ export default function MiniApp() {
             {race && ballot.length > 0 && (
               <>
                 <p className="px-1 text-[11px] text-slate-500">{race.label} · {ballot.length} parties on the {race.status === "siec" ? "SIEC" : "INEC"} ballot</p>
-                <Card className="divide-y divide-white/[0.05]">
+                <Card className="sep overflow-hidden">
                   {ballot.map((pid) => {
                     const c = candidateOf(pid);
                     return (
@@ -478,7 +535,10 @@ export default function MiniApp() {
                     </Card>
                   ))}
                 </div>
-                <p className={"px-1 text-[12px] " + (nums.sumOk ? "text-emerald-300" : "text-slate-500")}>Party total {fmt(nums.sum)}{valid !== "" ? (nums.sumOk ? " ✓ matches valid votes" : " ≠ valid " + fmt(nums.va)) : ""}</p>
+                <div className={"sticky bottom-[92px] z-10 flex items-center justify-between rounded-full px-4 py-2.5 text-[12.5px] glass-strong " + (nums.sumOk ? "ring-1 ring-emerald-400/40" : "")}>
+                  <span className="text-slate-400">Party total <span className="font-semibold tabular-nums text-white">{fmt(nums.sum)}</span></span>
+                  <span className={"tabular-nums " + (nums.sumOk ? "text-emerald-300" : valid !== "" ? "text-amber-300" : "text-slate-500")}>{valid === "" ? "enter valid votes" : nums.sumOk ? "✓ matches valid " + fmt(nums.va) : "≠ valid " + fmt(nums.va)}</span>
+                </div>
                 {nums.errs.length > 0 && nums.sum > 0 && <p className="px-1 text-[12px] text-amber-300">{nums.errs[0]}</p>}
               </>
             )}
@@ -546,25 +606,36 @@ export default function MiniApp() {
 
         {step === 4 && result && (
           <section className="space-y-3 rise">
-            <Card className="p-5 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/15 text-[26px] text-emerald-300">✓</div>
-              <h2 className="mt-3 text-[22px] font-semibold text-white">Report received</h2>
-              <p className="mt-1 text-[12px] text-slate-400">{result.race} · {result.pu.name}</p>
-              <p className="font-mono text-[11px] text-slate-500">{result.pu.code} · {result.submissionId}</p>
-            </Card>
-            <Card className="space-y-2 p-4 text-[13px]">
-              <div className="flex items-center justify-between"><span className="text-slate-400">PU status</span><StatusChip status={result.consensus.status} /></div>
-              <p className="text-[12px] text-slate-500">{result.consensus.reason}</p>
-              <div className="flex justify-between"><span className="text-slate-400">Your evidence weight</span><span className="tabular-nums text-white">{result.weight} (video {result.breakdown.video} · photo {result.breakdown.photo} · GPS {result.breakdown.gps})</span></div>
-              <div className="flex justify-between"><span className="text-slate-400">Citizens matching you</span><span className="tabular-nums text-white">{result.matchingCitizens}</span></div>
-              <div className="flex justify-between"><span className="text-slate-400">Reports at this PU</span><span className="tabular-nums text-white">{result.consensus.totalSubmissions}</span></div>
-              {result.consensus.winner && <div className="flex justify-between"><span className="text-slate-400">Consensus leader</span><PartyBadge id={result.consensus.winner} small /></div>}
-              {result.duplicateMedia && <p className="text-[12px] text-amber-300">This media was already used by another reporter, so it earned no weight.</p>}
-              <p className="pt-1 text-[11px]" style={{ color: STATUS_META[result.consensus.status].hex }}>{STATUS_META[result.consensus.status].label}</p>
-            </Card>
+            <div className="relative overflow-hidden rounded-[24px] glass-strong">
+              <div className="pointer-events-none absolute -left-10 -top-16 h-48 w-48 rounded-full blur-3xl" style={{ background: STATUS_META[result.consensus.status].hex + "40" }} />
+              <div className="relative flex items-center justify-between px-5 pt-5">
+                <div className="flex items-center gap-2"><Emblem size={26} /><span className="text-[13px] font-semibold text-white">weRev Citizen Pass</span></div>
+                <StatusChip status={result.consensus.status} small />
+              </div>
+              <div className="relative px-5 pb-4 pt-4">
+                <p className="label-caps">Polling unit</p>
+                <p className="display mt-0.5 text-[20px] leading-tight text-white">{result.pu.name}</p>
+                <p className="mt-0.5 text-[12px] text-slate-400">{titleCase(result.pu.ward)} · {titleCase(result.pu.lga)} · {result.pu.state}</p>
+                <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                  {[["Weight", String(result.weight)], ["Matching", String(result.matchingCitizens)], ["Reports", String(result.consensus.totalSubmissions)]].map(([k, v]) => (
+                    <div key={k} className="card-inset py-2"><p className="text-[18px] font-semibold tabular-nums text-white">{v}</p><p className="text-[9.5px] uppercase tracking-wider text-slate-500">{k}</p></div>
+                  ))}
+                </div>
+              </div>
+              <div className="relative mx-5 border-t border-dashed border-white/15" />
+              <div className="relative space-y-1.5 px-5 py-4 font-mono text-[11px] tabular-nums text-slate-400">
+                <div className="flex justify-between"><span>RACE</span><span className="text-slate-200">{result.race}</span></div>
+                <div className="flex justify-between"><span>INEC CODE</span><span className="text-slate-200">{result.pu.code}</span></div>
+                <div className="flex justify-between"><span>EVIDENCE</span><span className="text-slate-200">VID {result.breakdown.video} · IMG {result.breakdown.photo} · GPS {result.breakdown.gps}</span></div>
+                <div className="flex justify-between"><span>RECEIPT</span><span className="text-slate-200">{result.submissionId}</span></div>
+                {result.consensus.winner && <div className="flex items-center justify-between"><span>LEADER</span><PartyBadge id={result.consensus.winner} small /></div>}
+              </div>
+              <p className="relative px-5 pb-5 text-[12px] leading-relaxed text-slate-400">{result.consensus.reason}</p>
+              {result.duplicateMedia && <p className="relative px-5 pb-5 text-[12px] text-amber-300">This media was already used by another reporter, so it earned no weight.</p>}
+            </div>
             <div className="grid grid-cols-2 gap-2">
-              <Link href="/" className="rounded-[20px] bg-emerald-500 py-3.5 text-center text-[13px] font-semibold text-black">View live results</Link>
-              <button onClick={again} className="rounded-[20px] bg-white/[0.06] py-3.5 text-[13px] font-medium text-white active:scale-[0.98]">Report another race</button>
+              <Link href="/" className="cta press rounded-full py-3.5 text-center text-[13px] font-semibold">View live results</Link>
+              <button onClick={again} className="glide press rounded-full bg-white/[0.07] py-3.5 text-[13px] font-medium text-white hairline">Report another race</button>
             </div>
           </section>
         )}
@@ -573,13 +644,13 @@ export default function MiniApp() {
       </main>
 
       {step < 4 && (
-        <footer className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-md glass px-4 pb-[max(14px,env(safe-area-inset-bottom))] pt-3" style={{ borderWidth: "1px 0 0 0" }}>
+        <footer className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-[430px] glass-strong px-4 pb-[max(14px,env(safe-area-inset-bottom))] pt-3" style={{ borderWidth: "1px 0 0 0", borderRadius: 0 }}>
           {busy && <p className="mb-2 text-center text-[12px] text-slate-400">{busy}</p>}
           <div className="flex gap-2">
-            {step > 1 && <button onClick={() => setStep((step - 1) as Step)} className="rounded-[18px] bg-white/[0.08] px-6 py-4 text-[15px] font-semibold text-white active:scale-[0.98]">Back</button>}
-            {step === 1 && <button disabled={!pu} onClick={() => setStep(2)} className="flex-1 rounded-[18px] bg-emerald-500 py-4 text-[15px] font-semibold text-black transition active:scale-[0.98] disabled:bg-white/[0.08] disabled:text-slate-500">Continue</button>}
-            {step === 2 && <button disabled={nums.errs.length > 0} onClick={() => setStep(3)} className="flex-1 rounded-[18px] bg-emerald-500 py-4 text-[15px] font-semibold text-black transition active:scale-[0.98] disabled:bg-white/[0.08] disabled:text-slate-500">Continue</button>}
-            {step === 3 && <button disabled={!!busy} onClick={submit} className="flex-1 rounded-[18px] bg-emerald-500 py-4 text-[15px] font-semibold text-black transition active:scale-[0.98] disabled:opacity-50">{weight >= 40 ? "Submit · confidence " + weight : "Submit text-only report"}</button>}
+            {step > 1 && <button onClick={() => setStep((step - 1) as Step)} className="glide press rounded-full bg-white/[0.08] px-6 py-3.5 text-[15px] font-semibold text-white hairline">Back</button>}
+            {step === 1 && <button disabled={!pu} onClick={() => setStep(2)} className="cta press flex-1 rounded-full py-3.5 text-[15px] font-semibold">{pu ? "Continue" : "Select your polling unit"}</button>}
+            {step === 2 && <button disabled={nums.errs.length > 0} onClick={() => setStep(3)} className="cta press flex-1 rounded-full py-3.5 text-[15px] font-semibold">Continue</button>}
+            {step === 3 && <button disabled={!!busy} onClick={submit} className="cta press flex-1 rounded-full py-3.5 text-[15px] font-semibold">{weight >= 40 ? "Submit · confidence " + weight : "Submit text-only report"}</button>}
           </div>
         </footer>
       )}

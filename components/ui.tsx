@@ -84,20 +84,42 @@ export function Portrait({ src, partyId, label, size = 44 }: { src?: string | nu
 
 export function Segmented<T extends string>({ value, options, onChange, size = "md" }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; size?: "sm" | "md" }) {
   return (
-    <div className="no-scrollbar inline-flex max-w-full overflow-x-auto rounded-xl bg-white/[0.04] p-1 hairline">
+    <div className="no-scrollbar inline-flex max-w-full overflow-x-auto rounded-full bg-white/[0.05] p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] hairline">
       {options.map((o) => (
         <button
           key={o.id}
           onClick={() => onChange(o.id)}
           className={
-            "shrink-0 rounded-lg font-medium transition-all duration-200 " +
-            (size === "sm" ? "px-2.5 py-1 text-[11px] " : "px-3.5 py-1.5 text-[13px] ") +
-            (value === o.id ? "bg-white/[0.12] text-white shadow-[0_1px_2px_rgba(0,0,0,.4)]" : "text-slate-400 hover:text-slate-200")
+            "glide shrink-0 rounded-full font-medium " +
+            (size === "sm" ? "px-3 py-1 text-[11.5px] " : "px-4 py-1.5 text-[13px] ") +
+            (value === o.id ? "bg-white/[0.14] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_2px_8px_rgba(0,0,0,.35)]" : "text-slate-400 hover:text-slate-100")
           }
         >
           {o.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** 44px circular portrait (or party logo) with a separate party-logo corner badge. */
+export function CandidateAvatar({ src, partyId, label, size = 44 }: { src?: string | null; partyId: string; label: string; size?: number }) {
+  const p = PARTY_BY_ID[partyId];
+  const badge = Math.round(size * 0.46);
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt={"Portrait of " + label} width={size} height={size} loading="lazy" className="h-full w-full rounded-full object-cover object-top ring-1 ring-white/20" />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center rounded-full bg-gradient-to-b from-slate-700/60 to-slate-800/80 text-[13px] font-semibold text-slate-200 ring-1 ring-white/15" title="No verified freely-licensed portrait">
+          {label ? label.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("") : "—"}
+        </div>
+      )}
+      {p && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={p.logo} alt={p.acronym + " logo"} className="absolute -bottom-0.5 -right-1 rounded-full bg-white object-contain p-[1.5px] shadow-[0_2px_6px_rgba(0,0,0,.5)] ring-2 ring-[#0f1520]" style={{ width: badge, height: badge }} />
+      )}
     </div>
   );
 }
