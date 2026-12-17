@@ -1,17 +1,16 @@
 import { NextResponse } from "next/server";
 import { isTier } from "@/lib/data";
-import { getResults, getSurveySummary } from "@/lib/store";
+import { getResults } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const tierParam = url.searchParams.get("tier") ?? "presidential";
-  const tier = isTier(tierParam) ? tierParam : "presidential";
-  const state = url.searchParams.get("state");
-  const data = getResults(tier, state ? state.toUpperCase() : null);
-  return NextResponse.json(
-    { ...data, survey: getSurveySummary(tier) },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  const t = url.searchParams.get("tier") ?? "presidential";
+  const tier = isTier(t) ? t : "presidential";
+  const state = url.searchParams.get("state")?.toUpperCase() ?? null;
+  const constituency = url.searchParams.get("constituency");
+  const data = await getResults(tier, state, constituency);
+  return NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
 }

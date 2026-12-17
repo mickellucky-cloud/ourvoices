@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PARTIES, PARTY_BY_ID, TIERS, type TierId } from "@/lib/data";
+import { PARTY_BY_ID, TIERS, type TierId } from "@/lib/data";
 import type { PUDetail } from "@/lib/store";
 import { PartyBadge, STATUS_META, StatusChip, fmt, pct } from "./ui";
 
@@ -103,11 +103,12 @@ export default function PUDrawer({ puId, tier, onClose, refreshKey }: { puId: st
             <section className="rounded-2xl hairline bg-white/[0.02] p-4">
               <p className="label-caps mb-2">Location hierarchy</p>
               <Row k="State" v={d.pu.stateName + " · " + d.pu.zone} />
-              <Row k="LGA" v={d.pu.lga} />
-              <Row k="Ward" v={d.pu.ward} />
-              <Row k="PU code" v={d.pu.code} mono />
-              <Row k="Coordinates" v={d.pu.lat.toFixed(5) + ", " + d.pu.lng.toFixed(5)} mono />
-              <Row k="Registered voters" v={fmt(d.pu.registered)} />
+              <Row k="LGA" v={d.pu.lga.name + " · " + d.pu.lga.code} />
+              <Row k="Ward / RA" v={d.pu.ward.name + " · " + d.pu.ward.code} />
+              <Row k="INEC delimitation code" v={d.pu.code} mono />
+              <Row k="Coordinates" v={d.pu.lat != null && d.pu.lng != null ? d.pu.lat.toFixed(5) + ", " + d.pu.lng.toFixed(5) : "Not published"} mono />
+              <Row k="INEC CVR PU id" v={d.pu.inecId} mono />
+              {d.race && <Row k="Race" v={d.race} />}
             </section>
 
             {bd && (
@@ -143,12 +144,13 @@ export default function PUDrawer({ puId, tier, onClose, refreshKey }: { puId: st
               {d.votes ? (
                 <>
                   <div className="space-y-2.5">
-                    {[...PARTIES].sort((a, b) => (d.votes?.[b.id] ?? 0) - (d.votes?.[a.id] ?? 0)).map((p) => {
-                      const v = d.votes?.[p.id] ?? 0;
+                    {Object.keys(d.votes ?? {}).sort((a, b) => (d.votes?.[b] ?? 0) - (d.votes?.[a] ?? 0)).map((pid) => {
+                      const v = d.votes?.[pid] ?? 0;
+                      const p = PARTY_BY_ID[pid] ?? { acronym: pid, color: "#64748b" };
                       return (
-                        <div key={p.id}>
+                        <div key={pid}>
                           <div className="flex items-center justify-between text-xs">
-                            <PartyBadge id={p.id} small />
+                            <PartyBadge id={pid} small />
                             <span className="tabular-nums text-slate-200">{fmt(v)} <span className="text-slate-500">{pct(v, d.valid ?? 0)}</span></span>
                           </div>
                           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
@@ -178,7 +180,7 @@ export default function PUDrawer({ puId, tier, onClose, refreshKey }: { puId: st
                 <p className="label-caps mb-2 !text-rose-300">Conflicting evidence clusters</p>
                 {d.rivals.slice(0, 3).map((r, i) => (
                   <p key={i} className="mb-1.5 text-[11px] leading-relaxed tabular-nums text-rose-200/90">
-                    {r.evidenceCount} proofs · weight {r.weight} — {PARTIES.map((p) => PARTY_BY_ID[p.id].short + " " + fmt(r.votes[p.id] ?? 0)).join(" · ")}
+                    {r.evidenceCount} proofs · weight {r.weight} — {Object.entries(r.votes).map(([k, v]) => k + " " + fmt(v)).join(" · ")}
                   </p>
                 ))}
               </section>
@@ -186,7 +188,7 @@ export default function PUDrawer({ puId, tier, onClose, refreshKey }: { puId: st
 
             <section>
               <p className="label-caps mb-2">Media evidence</p>
-              {d.evidence.length === 0 && <p className="text-sm text-slate-500">No media evidence yet.</p>}
+              {d.evidence.length === 0 && <p className="text-sm text-slate-500">No media evidence yet — awaiting citizen uploads via @Ourvotesmustcount_bot.</p>}
               <div className="grid grid-cols-2 gap-2">
                 {d.evidence.map((e) => (
                   <div key={e.id} className={"overflow-hidden rounded-xl bg-white/[0.02] ring-1 " + (e.matchesConsensus ? "ring-emerald-400/25" : "ring-rose-500/30")}>
@@ -198,7 +200,7 @@ export default function PUDrawer({ puId, tier, onClose, refreshKey }: { puId: st
                         <span className="text-xl text-white/40">{e.hasVideo ? "▶" : "▤"}</span>
                       )}
                       {e.hasVideo && <span className="absolute bottom-1.5 right-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] tabular-nums text-white">▶ 0:{String(Math.round(e.videoSeconds ?? 10)).padStart(2, "0")}</span>}
-                      {e.seeded && <span className="absolute left-1.5 top-1.5 rounded bg-white/10 px-1 text-[9px] font-semibold tracking-wider text-white/70 backdrop-blur">DEMO</span>}
+                      {e.telegramVerified && <span className="absolute left-1.5 top-1.5 rounded bg-sky-500/20 px-1 text-[9px] font-semibold tracking-wider text-sky-200 backdrop-blur">TG ✓</span>}
                     </div>
                     <div className="flex items-center gap-1 px-2 py-1.5 text-[10px] text-slate-400">
                       {e.hasVideo && <span className="rounded bg-emerald-400/10 px-1 text-emerald-300">VID</span>}
@@ -209,7 +211,7 @@ export default function PUDrawer({ puId, tier, onClose, refreshKey }: { puId: st
                   </div>
                 ))}
               </div>
-              <p className="mt-2 text-[10px] text-slate-600">Demo previews. Full-resolution media storage (Vercel Blob) plugs into lib/store.ts.</p>
+              <p className="mt-2 text-[10px] text-slate-600">Thumbnails of citizen uploads. Full-resolution media storage (Vercel Blob) plugs into lib/store.ts.</p>
             </section>
           </div>
         )}

@@ -1,0 +1,227 @@
+{
+  "source": "https://inecnigeria.org/parties",
+  "retrievedAt": "2026-12-17",
+  "count": 22,
+  "parties": [
+    {
+      "acronym": "A",
+      "name": "Accord",
+      "chairman": "Bar. Maxwell Mgbudem",
+      "secretary": "Hon. Adebukola Abiola Ajaja",
+      "address": "No. 15 Jos Street, Area 3 Garki, Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/accord-a",
+      "logoSource": "https://inecnigeria.org/parties (inline image)",
+      "logo": "/logos/A.jpg"
+    },
+    {
+      "acronym": "AA",
+      "name": "Action Alliance",
+      "chairman": "Hon. Adekunle Rufai Omoaje (By Court Order)",
+      "secretary": "Miller C. Orgwu (By Court Order)",
+      "address": "Plot 955, No. 17 Femi Otedola Crescent, 7th Avenue, Gwarinpa Estate, FCT Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/action-alliance-aa",
+      "logoSource": "https://inecnigeria.org/_nuxt/action-alliance-aa_logo.DQolkzM6.jpg",
+      "logo": "/logos/AA.jpg"
+    },
+    {
+      "acronym": "ADP",
+      "name": "Action Democratic Party",
+      "chairman": "Engr. Yabagi Yusuf Sani",
+      "secretary": "Victor Fingesi",
+      "address": "Plot 3379A, Mungo Park Close, Off Jesse Jackson Asokoro New Extension, Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/action-democratic-party-adp",
+      "logoSource": "https://inecnigeria.org/_nuxt/action-democratic-party-adp_logo.7qxyEaV2.png",
+      "logo": "/logos/ADP.png"
+    },
+    {
+      "acronym": "APP",
+      "name": "Action Peoples Party",
+      "chairman": "Uchenna Nnadi",
+      "secretary": "Abu Ibrahim Sossan",
+      "address": "No. 6 Alexander Crescent, Behind Banex Plaza, Wuse II, Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/action-peoples-party-app",
+      "logoSource": "https://inecnigeria.org/_nuxt/action-peoples-party-app_logo.BhRwRU7M.png",
+      "logo": "/logos/APP.png"
+    },
+    {
+      "acronym": "AAC",
+      "name": "African Action Congress",
+      "chairman": "Omoyele Sowore",
+      "secretary": "Oshiokhue Philip Ikpeminoghena",
+      "address": "Office 011, Bolingo Hotel & Towers, (Office Block), Plot 777 Independent Avenue, beside American Embassy, Central Business District, Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/african-action-congress-aac",
+      "logoSource": "https://inecnigeria.org/_nuxt/african-action-congress-aac_logo.BiPR0ZxO.jpg",
+      "logo": "/logos/AAC.jpg"
+    },
+    {
+      "acronym": "ADC",
+      "name": "African Democratic Congress",
+      "chairman": "Sen. David Mark",
+      "secretary": "Ogbeni Rauf Aregbesola",
+      "address": "No. 2 Adetokunbo Ademola Crescent, Wuse II, Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/african-democratic-congress-adc",
+      "logoSource": "https://inecnigeria.org/_nuxt/african-democratic-congress-adc_logo.DBilnanA.jpg",
+      "logo": "/logos/ADC.jpg"
+    },
+    {
+      "acronym": "APC",
+      "name": "All Progressives Congress",
+      "chairman": "Prof. Nentawe Yilwatda Goshwe",
+      "secretary": "Sen. Surajudeen Ajibola Basiru PhD, BL",
+      "address": "No. 40 Blantyre Street, Wuse II, Abuja, Nigeria.",
+      "inecProfile": "https://inecnigeria.org/parties/all-progressives-congress-apc",
+      "logoSource": "https://inecnigeria.org/_nuxt/all-progressives-congress-apc_logo.CSXCWB6p.jpg",
+      "logo": "/logos/APC.jpg"
+    },
+    {
+      "acronym": "APGA",
+      "name": "All Progressives Grand Alliance",
+      "chairman": "Barrister Sylvester Ezeokenwa",
+      "secretary": "Ibrahim Mani",
+      "address": "Plot 1160 Cadastral Zone B07, Katampe District, Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/all-progressives-grand-alliance-apga",
+      "logoSource": "https://inecnigeria.org/_nuxt/all-progressives-grand-alliance-apga_logo.PfgYjSjV.jpg",
+      "logo": "/logos/APGA.jpg"
+    },
+    {
+      "acronym": "APM",
+      "name": "Allied Peoples Movement",
+      "chairman": "Yusuf Mamman Dantalle",
+      "secretary": "Oyadeyi Ayodele Adebayo",
+      "address": "Plot 232, No. 2 Leventis Building, Samuel Adesujo Ademulegun Street, Off Muhammadu Buhari Way, Central Business District, Abuja FCT.",
+      "inecProfile": "https://inecnigeria.org/parties/allied-peoples-movement-apm",
+      "logoSource": "https://inecnigeria.org/_nuxt/allied-peoples-movement-apm_logo.BQN54Bkl.jpg",
+      "logo": "/logos/APM.jpg"
+    },
+    {
+      "acronym": "BP",
+      "name": "Boot Party",
+      "chairman": "Adenuga Sunday",
+      "secretary": "Egwuatu Maryann .C",
+      "address": "House 11 Road C1, F.H.A Karu, Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/boot-party-bp",
+      "logoSource": "https://inecnigeria.org/_nuxt/boot-party-bp_logo.Br5O5Wf6.jpg",
+      "logo": "/logos/BP.jpg"
+    },
+    {
+      "acronym": "DLA",
+      "name": "Democratic Leadership Alliance",
+      "chairman": "Barr. Samuel M. Memeh",
+      "secretary": "Grace E. Obekpa",
+      "address": "No. 25 Niger Street, Sun City Estate, Galadimawa, Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/democratic-leadership-alliance-dla",
+      "logoSource": "https://inecnigeria.org/_nuxt/democratic-leadership-alliance-dla_logo.B-mFJlad.jpg",
+      "logo": "/logos/DLA.jpg"
+    },
+    {
+      "acronym": "LP",
+      "name": "Labour Party",
+      "chairman": "Sen. Nenadi E. Usman",
+      "secretary": "Hon. Iheanacho Obioma",
+      "address": "Number 2, IBM Haruna street, Utako, Abuja",
+      "inecProfile": "https://inecnigeria.org/parties/labour-party-lp",
+      "logoSource": "https://inecnigeria.org/_nuxt/labour-party-lp_logo.SV1XCjLU.jpg",
+      "logo": "/logos/LP.jpg"
+    },
+    {
+      "acronym": "NDP",
+      "name": "National Democratic Party",
+      "chairman": "Hon. Ada Elizabeth Fredrick Okwori (By Court Order)",
+      "secretary": "Mr. Silva Opusunju (By Court Order)",
+      "address": "No. 3 Ontario Crescent, Suncity, Galadimawa, Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/national-democratic-party",
+      "logoSource": "https://inecnigeria.org/_nuxt/national-democratic-party_logo.B2wV2anp.jpg",
+      "logo": "/logos/NDP.jpg"
+    },
+    {
+      "acronym": "NRM",
+      "name": "National Rescue Movement",
+      "chairman": "Prince (Dr.) Chinedu Obi",
+      "secretary": "Alh. Hassan Aminu Ibrahim",
+      "address": "Number 16, Benue crescent area 1, Garki",
+      "inecProfile": "https://inecnigeria.org/parties/national-rescue-movement-nrm",
+      "logoSource": "https://inecnigeria.org/_nuxt/national-rescue-movement-nrm_logo.BUg-M2QT.png",
+      "logo": "/logos/NRM.png"
+    },
+    {
+      "acronym": "NNPP",
+      "name": "New Nigeria Peoples Party",
+      "chairman": "Dr. Agbo Gilbert Major",
+      "secretary": "Com. Olaposi Sunday Oginni",
+      "address": "11 Mahatma Gandhi Street, Area 11, Garki, Abuja, Nigeria.",
+      "inecProfile": "https://inecnigeria.org/parties/new-nigeria-peoples-party-nnpp",
+      "logoSource": "https://inecnigeria.org/_nuxt/new-nigeria-peoples-party-nnpp_logo.DkfmFai5.jpg",
+      "logo": "/logos/NNPP.jpg"
+    },
+    {
+      "acronym": "NDC",
+      "name": "Nigeria Democratic Congress",
+      "chairman": "Sen. Cleopas Moses Zuwoghe (By Court Order)",
+      "secretary": "Barr. Ikenna Morgan Enekweizu (By Court Order)",
+      "address": "No. 4 Odenna Close, Off Libreville Street, Wuse II, Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/nigeria-democratic-congress",
+      "logoSource": "https://inecnigeria.org/_nuxt/nigeria-democratic-congress_logo.BRx6oQl5.jpeg",
+      "logo": "/logos/NDC.jpg"
+    },
+    {
+      "acronym": "PDP",
+      "name": "Peoples Democratic Party",
+      "chairman": "Hon. Abdulrahman Mohammed",
+      "secretary": "Senator Samuel Anyanwu",
+      "address": "Wadata Plaza, Plot 1970 Michael Okpara Street, Wuse Zone 5, Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/peoples-democratic-party-pdp",
+      "logoSource": "https://inecnigeria.org/_nuxt/peoples-democratic-party-pdp_logo.D7bjcnnk.png",
+      "logo": "/logos/PDP.png"
+    },
+    {
+      "acronym": "PRP",
+      "name": "Peoples Redemption Party",
+      "chairman": "Dr. Hakeem Baba-Ahmed",
+      "secretary": "Mr. Kanu Sunday Uchenna",
+      "address": "No. 8, Ogbabi Street, Adjacent Military Police Headquarter, Garki 2, Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/peoples-redemption-party-prp",
+      "logoSource": "https://inecnigeria.org/_nuxt/peoples-redemption-party-prp_logo.C8_o4OQI.png",
+      "logo": "/logos/PRP.png"
+    },
+    {
+      "acronym": "SDP",
+      "name": "Social Democratic Party",
+      "chairman": "Prof. Sadiq Umar Abubakar Gombe",
+      "secretary": "Dr. Olu Agunloye",
+      "address": "Number 16, Nairobi street, off parakou crescent Wuse 2, Abuja",
+      "inecProfile": "https://inecnigeria.org/parties/social-democratic-party-sdp",
+      "logoSource": "https://inecnigeria.org/_nuxt/social-democratic-party-sdp_logo.DhlQ2VXw.png",
+      "logo": "/logos/SDP.png"
+    },
+    {
+      "acronym": "YPP",
+      "name": "Young Progressives Party",
+      "chairman": "Comrade Bishop Amakiri",
+      "secretary": "Barr. Vidiyeno Bamaiyi",
+      "address": "Block 10, Flat No. 1 Benue Crescent, Area 1, Garki, Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/young-progressive-party-ypp",
+      "logoSource": "https://inecnigeria.org/_nuxt/young-progressive-party-ypp_logo.Biw28-Pp.jpeg",
+      "logo": "/logos/YPP.jpg"
+    },
+    {
+      "acronym": "YP",
+      "name": "Youth Party",
+      "chairman": "Mr. Abdulraham Abubakar",
+      "secretary": "Mrs. Helen Adoh",
+      "address": "Suite 207, MKK Plaza, Gudu, Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/youth-party-yp",
+      "logoSource": "https://inecnigeria.org/_nuxt/youth-party-yp_logo.CLRm4uyn.png",
+      "logo": "/logos/YP.png"
+    },
+    {
+      "acronym": "ZLP",
+      "name": "Zenith Labour Party",
+      "chairman": "Chief Dan Nwanyanwu, OFR",
+      "secretary": "Yahaya Makama",
+      "address": "Plot 73, Ladoke Akintola, Suite 206 Dabo Plaza, Garki 2, Abuja.",
+      "inecProfile": "https://inecnigeria.org/parties/zenith-labour-party-zlp",
+      "logoSource": "https://inecnigeria.org/_nuxt/zenith-labour-party-zlp_logo.B_S46I7c.jpg",
+      "logo": "/logos/ZLP.jpg"
+    }
+  ]
+}

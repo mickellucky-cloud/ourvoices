@@ -40,7 +40,7 @@ export async function POST(req: Request) {
       "🇳🇬 <b>Welcome to OurVoice" + name + "!</b>\n\n" +
       "A citizen tool to monitor polling-unit results with collective photo/video evidence.\n\n" +
       "1️⃣ Locate your polling unit\n2️⃣ Enter the announced count\n3️⃣ Attach the 10-second announcement video + result sheet photo\n4️⃣ See the citizen consensus status\n\n" +
-      "<i>Unofficial citizen-monitored reports — not official INEC results. Demo data is illustrative.</i>",
+      "<i>Unofficial citizen-monitored reports — not official INEC results. Directory, parties and candidates from official INEC publications.</i>",
     reply_markup: {
       inline_keyboard: [
         [isPrivate ? { text: "🗳️ Open OurVoice Reporter", web_app: { url: base + "/miniapp" } } : { text: "🗳️ Open OurVoice Reporter", url: base + "/miniapp" }],

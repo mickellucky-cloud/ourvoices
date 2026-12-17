@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { PARTIES, PARTY_BY_ID, TIERS, type TierId } from "@/lib/data";
-import type { PUTree } from "@/lib/store";
+import { PARTIES, PARTY_BY_ID, STATES, TIERS, titleCase, type TierId } from "@/lib/data";
+import type { Race } from "@/lib/candidates";
 import type { ConsensusStatus } from "@/lib/consensus";
-import { Emblem, PartyBadge, Ring, STATUS_META, StatusChip, fmt } from "./ui";
+import { Emblem, PartyBadge, PartyLogo, Portrait, Ring, STATUS_META, StatusChip, fmt } from "./ui";
 
 interface TgWebApp {
   initData: string;
@@ -35,7 +35,8 @@ interface SubmitResponse {
   gpsDistanceKm: number | null;
   duplicateMedia: boolean;
   matchingCitizens: number;
-  telegramVerified: boolean;
+  pu: { code: string; name: string; ward: string; lga: string; state: string };
+  race: string;
   consensus: { status: ConsensusStatus; reason: string; matchingEvidence: number; overruledUnsupported: number; totalSubmissions: number; winner: string | null; youMatchConsensus: boolean };
 }
 
@@ -121,13 +122,6 @@ function deviceId(): string {
   }
 }
 
-function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
-  const R = 6371;
-  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
-  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
-}
 
 const STEPS = ["Locate", "Count", "Proof", "Receipt"];
 const EXPERIENCES = ["Smooth", "Long delays", "BVAS issues", "Irregularities seen"];
@@ -151,17 +145,28 @@ function Chip({ on, onClick, children, tone }: { on: boolean; onClick: () => voi
   );
 }
 
+interface Opt { code: string; name: string; n?: number }
+interface PUOpt { code: string; name: string; lat: number | null; lng: number | null }
+interface Near { code: string; name: string; stateCode: string; lga: string; ward: string; distanceKm: number }
+
 export default function MiniApp() {
   const [tg, setTg] = useState<TgWebApp | null>(null);
   const [step, setStep] = useState<Step>(1);
-  const [tree, setTree] = useState<PUTree | null>(null);
   const [stateCode, setStateCode] = useState("");
-  const [lgaId, setLgaId] = useState("");
-  const [wardId, setWardId] = useState("");
-  const [puId, setPuId] = useState("");
+  const [lgaCode, setLgaCode] = useState("");
+  const [wardCode, setWardCode] = useState("");
+  const [puCode, setPuCode] = useState("");
+  const [lgas, setLgas] = useState<Opt[]>([]);
+  const [wards, setWards] = useState<Opt[]>([]);
+  const [pus, setPus] = useState<PUOpt[]>([]);
+  const [near, setNear] = useState<Near[]>([]);
+  const [totals, setTotals] = useState<{ lgas: number; wards: number; pollingUnits: number } | null>(null);
   const [gps, setGps] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
   const [gpsMsg, setGpsMsg] = useState("");
+  const [pending, setPending] = useState<{ l: string; w: string; p: string } | null>(null);
   const [tier, setTier] = useState<TierId>("presidential");
+  const [constituency, setConstituency] = useState("");
+  const [race, setRace] = useState<Race | null>(null);
   const [votes, setVotes] = useState<Record<string, string>>({});
   const [accredited, setAccredited] = useState("");
   const [valid, setValid] = useState("");
@@ -174,7 +179,6 @@ export default function MiniApp() {
   const [experience, setExperience] = useState<string | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
   const [result, setResult] = useState<SubmitResponse | null>(null);
-  const [submittedAt, setSubmittedAt] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -182,41 +186,76 @@ export default function MiniApp() {
     if (w && w.initData) {
       w.ready();
       w.expand();
-      try {
-        w.setHeaderColor?.("#07090D");
-        w.setBackgroundColor?.("#07090D");
-      } catch {}
+      try { w.setHeaderColor?.("#07090D"); w.setBackgroundColor?.("#07090D"); } catch {}
       setTg(w);
     }
-    fetch("/api/polling-units", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((j: PUTree) => setTree(j))
-      .catch(() => setError("Could not load polling units. Check your connection."));
+    fetch("/api/inec/directory").then((r) => r.json()).then((j: { totals: { lgas: number; wards: number; pollingUnits: number } }) => setTotals(j.totals)).catch(() => setError("Could not reach the INEC directory. Check your connection."));
   }, []);
 
-  const st = tree?.states.find((s) => s.code === stateCode);
-  const lga = st?.lgas.find((l) => l.id === lgaId);
-  const ward = lga?.wards.find((w) => w.id === wardId);
-  const pu = ward?.pus.find((p) => p.id === puId);
+  useEffect(() => {
+    setLgas([]); setLgaCode(""); setWards([]); setWardCode(""); setPus([]); setPuCode("");
+    if (!stateCode) return;
+    fetch("/api/inec/directory?state=" + stateCode).then((r) => r.json()).then((j: { lgas: { code: string; name: string; pollingUnits: number }[] }) => {
+      setLgas(j.lgas.map((x) => ({ code: x.code, name: x.name, n: x.pollingUnits })));
+      if (pending) setLgaCode(pending.l);
+    }).catch(() => setError("Could not load LGAs."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stateCode]);
+  useEffect(() => {
+    setWards([]); setWardCode(""); setPus([]); setPuCode("");
+    if (!stateCode || !lgaCode) return;
+    fetch("/api/inec/directory?state=" + stateCode + "&lga=" + lgaCode).then((r) => r.json()).then((j: { wards: { code: string; name: string; pollingUnits: number }[] }) => {
+      setWards(j.wards.map((x) => ({ code: x.code, name: x.name, n: x.pollingUnits })));
+      if (pending) setWardCode(pending.w);
+    }).catch(() => setError("Could not load wards."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lgaCode]);
+  useEffect(() => {
+    setPus([]); setPuCode("");
+    if (!stateCode || !lgaCode || !wardCode) return;
+    fetch("/api/inec/directory?state=" + stateCode + "&lga=" + lgaCode + "&ward=" + wardCode).then((r) => r.json()).then((j: { pollingUnits: PUOpt[] }) => {
+      setPus(j.pollingUnits);
+      if (pending) { setPuCode(pending.p); setPending(null); }
+    }).catch(() => setError("Could not load polling units."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wardCode]);
+
+  useEffect(() => { setConstituency(""); }, [tier, stateCode]);
+  useEffect(() => {
+    setRace(null);
+    if (!stateCode && tier !== "presidential") return;
+    const qs = "tier=" + tier + (stateCode ? "&state=" + stateCode : "") + (constituency ? "&constituency=" + encodeURIComponent(constituency) : "");
+    fetch("/api/inec/candidates?" + qs).then((r) => r.json()).then((j: Race) => { setRace(j); setVotes({}); }).catch(() => setError("Could not load the INEC candidate list."));
+  }, [tier, stateCode, constituency]);
+
+  const st = STATES.find((s) => s.code === stateCode);
+  const lga = lgas.find((l) => l.code === lgaCode);
+  const ward = wards.find((w) => w.code === wardCode);
+  const pu = pus.find((p) => p.code === puCode);
+  const ballot = race && (race.status === "published" || race.status === "siec") ? race.parties : [];
+  const candidateOf = (pid: string) => race?.candidates.find((c) => c.party === pid);
 
   const nums = useMemo(() => {
     const v: Record<string, number> = {};
-    for (const p of PARTIES) v[p.id] = Math.max(0, Math.floor(Number(votes[p.id] || 0)));
+    for (const p of ballot) v[p] = Math.max(0, Math.floor(Number(votes[p] || 0)));
     const sum = Object.values(v).reduce((a, b) => a + b, 0);
     const a = Math.floor(Number(accredited || 0));
     const va = Math.floor(Number(valid || 0));
     const r = Math.floor(Number(rejected || 0));
     const errs: string[] = [];
+    if (ballot.length === 0) errs.push("No official ballot for this election here yet.");
     if (sum === 0) errs.push("Enter the votes announced for each party.");
     if (accredited === "" || valid === "" || rejected === "") errs.push("Enter accredited, valid and rejected totals.");
     if (valid !== "" && sum !== va) errs.push("Party votes total " + fmt(sum) + " but valid votes is " + fmt(va) + ".");
     if (accredited !== "" && va + r > a) errs.push("Valid + rejected (" + fmt(va + r) + ") exceeds accredited (" + fmt(a) + ").");
-    const sorted = [...PARTIES].sort((x, y) => v[y.id] - v[x.id]);
-    const winner = sum > 0 && v[sorted[0].id] !== v[sorted[1].id] ? sorted[0].id : null;
+    const sorted = [...ballot].sort((x, y) => v[y] - v[x]);
+    const winner = sum > 0 && (sorted.length < 2 || v[sorted[0]] !== v[sorted[1]]) ? sorted[0] : null;
     return { v, sum, a, va, r, errs, winner, sumOk: valid !== "" && sum === va };
-  }, [votes, accredited, valid, rejected]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [votes, accredited, valid, rejected, race]);
 
-  const gpsOk = !!(gps && pu && km(gps, pu) <= 30);
+  const gpsDist = gps && pu && pu.lat != null && pu.lng != null ? haversineKm(gps.lat, gps.lng, pu.lat, pu.lng) : null;
+  const gpsOk = gpsDist != null && gpsDist <= 0.5;
   const weight = (video ? 45 : 0) + (photo ? 40 : 0) + (gpsOk ? 15 : 0);
   const meterColor = weight >= 85 ? "#22c55e" : weight >= 40 ? "#10b981" : weight > 0 ? "#f59e0b" : "#475569";
 
@@ -228,35 +267,35 @@ export default function MiniApp() {
     else h.notificationOccurred(kind);
   }
 
+  function choose(n: Near) {
+    const [, l, w] = n.code.split("/");
+    setPending({ l, w, p: n.code });
+    if (n.stateCode === stateCode) {
+      // same state: drive the cascade from LGA
+      if (lgaCode === l) { if (wardCode === w) { setPuCode(n.code); setPending(null); } else setWardCode(w); } else setLgaCode(l);
+    } else setStateCode(n.stateCode);
+    haptic("select");
+  }
+
   function locate() {
-    if (!navigator.geolocation) {
-      setGpsMsg("GPS is not available on this device. Use the manual selector.");
-      return;
-    }
+    if (!navigator.geolocation) { setGpsMsg("GPS is not available on this device. Use the INEC selector below."); return; }
     setGpsMsg("Acquiring location…");
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      async (pos) => {
         const g = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
         setGps(g);
-        if (!tree) return;
-        let best: { d: number; s: string; l: string; w: string; p: string; name: string } | null = null;
-        for (const s of tree.states)
-          for (const l of s.lgas)
-            for (const w of l.wards)
-              for (const p of w.pus) {
-                const d = km(g, p);
-                if (!best || d < best.d) best = { d, s: s.code, l: l.id, w: w.id, p: p.id, name: p.name };
-              }
-        if (best) {
-          setStateCode(best.s);
-          setLgaId(best.l);
-          setWardId(best.w);
-          setPuId(best.p);
-          setGpsMsg("Nearest PU " + best.d.toFixed(1) + " km away. " + (best.d <= 30 ? "GPS proximity verified (+15)." : "Too far for GPS weight — confirm manually."));
+        try {
+          const r = await fetch("/api/inec/nearest?lat=" + g.lat + "&lng=" + g.lng, { cache: "no-store" });
+          const j = (await r.json()) as { results?: Near[]; error?: string };
+          if (!r.ok || !j.results?.length) { setGpsMsg(j.error ?? "No INEC polling unit with published coordinates near you. Use the selector."); return; }
+          setNear(j.results);
+          choose(j.results[0]);
+          const d = j.results[0].distanceKm;
+          setGpsMsg("Nearest INEC PU is " + (d < 1 ? Math.round(d * 1000) + " m" : d.toFixed(1) + " km") + " away. " + (d <= 0.5 ? "GPS proximity verified (+15)." : "Outside the 500 m radius — no GPS weight."));
           haptic("success");
-        }
+        } catch { setGpsMsg("Could not search INEC polling units. Use the selector."); }
       },
-      () => setGpsMsg("Location permission denied. Use the manual selector."),
+      () => setGpsMsg("Location permission denied. Use the INEC selector below."),
       { enableHighAccuracy: true, timeout: 12000 },
     );
   }
@@ -266,19 +305,15 @@ export default function MiniApp() {
     setBusy("Processing video…");
     const [hash, info] = await Promise.all([sha256(file), videoInfo(file)]);
     setVideo({ hash, thumb: info.thumb, seconds: info.seconds, name: file.name });
-    setBusy(null);
-    haptic("light");
+    setBusy(null); haptic("light");
   }
-
   async function onPhoto(file: File | undefined) {
     if (!file) return;
     setBusy("Processing photo…");
     const [hash, thumb] = await Promise.all([sha256(file), imageThumb(file)]);
     setPhoto({ hash, thumb, seconds: null, name: file.name });
-    setBusy(null);
-    haptic("light");
+    setBusy(null); haptic("light");
   }
-
   function bump(id: string, d: number) {
     const cur = Math.max(0, Math.floor(Number(votes[id] || 0)));
     setVotes({ ...votes, [id]: String(Math.max(0, cur + d)) });
@@ -291,300 +326,217 @@ export default function MiniApp() {
     setError(null);
     try {
       const body = {
-        puId: pu.id,
-        tier,
-        initData: tg?.initData ?? "",
-        telegramUserId: tg?.initDataUnsafe.user?.id,
-        deviceId: deviceId(),
-        votes: nums.v,
-        accredited: nums.a,
-        valid: nums.va,
-        rejected: nums.r,
-        hasVideo: !!video && (video.seconds == null || video.seconds <= 20),
-        hasPhoto: !!photo,
-        videoSeconds: video?.seconds ?? null,
-        videoHash: video?.hash || null,
-        photoHash: photo?.hash || null,
-        videoThumb: video?.thumb ?? null,
-        photoThumb: photo?.thumb ?? null,
-        gps,
-        survey: surveyOn ? { votedFor, experience, issues } : null,
+        puCode: pu.code, tier, constituency: constituency || null,
+        initData: tg?.initData ?? "", telegramUserId: tg?.initDataUnsafe.user?.id, deviceId: deviceId(),
+        votes: nums.v, accredited: nums.a, valid: nums.va, rejected: nums.r,
+        hasVideo: !!video && (video.seconds == null || video.seconds <= 20), hasPhoto: !!photo,
+        videoSeconds: video?.seconds ?? null, videoHash: video?.hash || null, photoHash: photo?.hash || null,
+        videoThumb: video?.thumb ?? null, photoThumb: photo?.thumb ?? null,
+        gps, survey: surveyOn ? { votedFor, experience, issues } : null,
       };
       const r = await fetch("/api/submissions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const j = (await r.json()) as SubmitResponse;
       if (!r.ok || !j.ok) throw new Error(j.error || "Submission failed");
-      setResult(j);
-      setSubmittedAt(Date.now());
-      setStep(4);
-      haptic("success");
+      setResult(j); setStep(4); haptic("success");
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (e) {
-      setError((e as Error).message);
-      haptic("error");
-    } finally {
-      setBusy(null);
-    }
+    } catch (e) { setError((e as Error).message); haptic("error"); } finally { setBusy(null); }
   }
 
-  function again(newIdentity: boolean) {
-    if (newIdentity) {
-      try {
-        localStorage.removeItem("ourvoice_device");
-      } catch {}
-    }
-    setVideo(null);
-    setPhoto(null);
-    setResult(null);
-    setError(null);
-    setStep(newIdentity ? 2 : 1);
-  }
+  function again() { setVideo(null); setPhoto(null); setResult(null); setError(null); setVotes({}); setStep(1); }
 
-  const sel =
-    "w-full appearance-none rounded-2xl bg-white/[0.05] px-4 py-3.5 text-[15px] text-white outline-none hairline transition focus:bg-white/[0.08] disabled:text-slate-600";
+  const sel = "w-full appearance-none rounded-2xl bg-white/[0.05] px-4 py-3.5 text-[15px] text-white outline-none hairline transition focus:bg-white/[0.08] disabled:text-slate-600";
   const numIn = "w-full bg-transparent text-center text-[22px] font-semibold tabular-nums text-white outline-none placeholder:text-slate-600";
 
   return (
     <div className="mx-auto min-h-screen max-w-md pb-36">
-      {/* Sheet header + stepper */}
       <header className="sticky top-0 z-20 glass px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))]" style={{ borderWidth: "0 0 1px 0" }}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Emblem size={32} />
             <div>
               <p className="text-[15px] font-semibold leading-tight text-white">weRev Reporter</p>
-              <p className="text-[11px] text-slate-400">OurVoice · Citizen Election Monitor</p>
+              <p className="font-mono text-[10px] tracking-[0.12em] text-emerald-300/90">{tg ? "TELEGRAM · " + (tg.initDataUnsafe.user?.first_name ?? "CITIZEN").toUpperCase() : "WEB REPORTER"}</p>
             </div>
           </div>
-          <span className="rounded-full bg-white/[0.06] px-2.5 py-1 font-mono text-[10px] text-slate-300">
-            {tg ? "TELEGRAM" + (tg.initDataUnsafe.user?.first_name ? " · " + tg.initDataUnsafe.user.first_name.toUpperCase() : "") : "BROWSER"}
-          </span>
+          <Link href="/" className="rounded-full bg-white/[0.06] px-3 py-1.5 text-[12px] font-medium text-slate-300">Live results</Link>
         </div>
-        <ol className="mt-3 grid grid-cols-4 gap-1.5">
-          {STEPS.map((s, i) => {
-            const n = i + 1;
-            return (
-              <li key={s}>
-                <div className="h-[3px] overflow-hidden rounded-full bg-white/[0.08]">
-                  <div className="h-full rounded-full bg-emerald-400 transition-all duration-500" style={{ width: n <= step ? "100%" : "0%" }} />
-                </div>
-                <span className={"mt-1.5 block text-[11px] font-medium " + (n === step ? "text-white" : n < step ? "text-emerald-300/80" : "text-slate-500")}>{s}</span>
-              </li>
-            );
-          })}
-        </ol>
+        <div className="mt-3 flex gap-1.5">
+          {STEPS.map((s, i) => (
+            <div key={s} className="flex-1">
+              <div className={"h-1 rounded-full transition " + (i + 1 <= step ? "bg-emerald-400" : "bg-white/[0.08]")} />
+              <p className={"mt-1 text-[10px] font-medium " + (i + 1 === step ? "text-white" : "text-slate-500")}>{s}</p>
+            </div>
+          ))}
+        </div>
       </header>
 
-      <div className="mx-4 mt-3 flex items-center gap-2 rounded-2xl bg-amber-400/[0.07] px-3 py-2 text-[11px] text-amber-200/90 ring-1 ring-amber-400/20">
-        <span className="font-semibold tracking-wide">UNOFFICIAL</span>
-        <span className="text-amber-200/70">Demo parties are fictional. Report only what was publicly announced at your PU.</span>
-      </div>
-
-      <main className="space-y-4 px-4 pt-4">
+      <main className="space-y-3 px-4 pt-4">
         {step === 1 && (
-          <section className="rise space-y-3">
-            <h2 className="text-[28px] font-bold tracking-tight text-white">Locate your polling unit</h2>
-            <button onClick={locate} className="flex w-full items-center justify-between rounded-[20px] bg-emerald-500 px-5 py-4 text-black transition active:scale-[0.98]">
-              <span className="flex items-center gap-3 text-[15px] font-semibold">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /><circle cx="12" cy="12" r="7.5" /></svg>
-                Use my GPS location
-              </span>
-              <span className="rounded-full bg-black/15 px-2 py-0.5 text-[11px] font-semibold">+15 trust</span>
-            </button>
-            {gpsMsg && (
-              <p className="rounded-xl bg-white/[0.04] px-3 py-2 text-[12px] text-slate-300">
-                {gpsMsg}
-                {gps && <span className="mt-0.5 block font-mono text-[10px] tabular-nums text-slate-500">{gps.lat.toFixed(5)}, {gps.lng.toFixed(5)} · ±{Math.round(gps.accuracy)}m</span>}
-              </p>
-            )}
-            <p className="label-caps pt-2">Or select manually</p>
-            <select className={sel} value={stateCode} onChange={(e) => { setStateCode(e.target.value); setLgaId(""); setWardId(""); setPuId(""); }}>
-              <option value="">State</option>
-              {tree?.states.map((s) => <option key={s.code} value={s.code}>{s.name} · {s.zone}</option>)}
-            </select>
-            <select className={sel} value={lgaId} disabled={!st} onChange={(e) => { setLgaId(e.target.value); setWardId(""); setPuId(""); }}>
-              <option value="">Local Government Area</option>
-              {st?.lgas.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-            <select className={sel} value={wardId} disabled={!lga} onChange={(e) => { setWardId(e.target.value); setPuId(""); }}>
-              <option value="">Ward</option>
-              {lga?.wards.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-            </select>
-            <select className={sel} value={puId} disabled={!ward} onChange={(e) => setPuId(e.target.value)}>
-              <option value="">Polling unit</option>
-              {ward?.pus.map((p) => <option key={p.id} value={p.id}>{p.code} — {p.name}</option>)}
-            </select>
-            {pu && (
-              <Card className="rise p-4">
-                <p className="label-caps !text-emerald-300/80">Selected polling unit</p>
-                <p className="mt-1 text-[16px] font-semibold text-white">{pu.name}</p>
-                <p className="font-mono text-[11px] text-slate-400">{pu.code}</p>
-                <p className="mt-1 text-[12px] text-slate-500">{ward?.name} · {lga?.name} · {st?.name}</p>
-                <p className="mt-1 font-mono text-[10px] tabular-nums text-slate-600">{pu.lat.toFixed(5)}, {pu.lng.toFixed(5)}</p>
+          <section className="space-y-3 rise">
+            <div>
+              <h2 className="text-[24px] font-semibold tracking-tight text-white">Your polling unit</h2>
+              <p className="mt-1 text-[13px] text-slate-400">Official INEC directory · {totals ? fmt(totals.pollingUnits) + " PUs · " + fmt(totals.wards) + " wards · " + fmt(totals.lgas) + " LGAs" : "loading…"}</p>
+            </div>
+            <Card className="p-4">
+              <button onClick={locate} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3.5 text-[15px] font-semibold text-black active:scale-[0.98]">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg>
+                Find nearest INEC polling unit
+              </button>
+              {gpsMsg && <p className="mt-2 text-center text-[12px] text-slate-400">{gpsMsg}</p>}
+              {near.length > 1 && (
+                <div className="mt-3 space-y-1">
+                  {near.map((n) => (
+                    <button key={n.code} onClick={() => choose(n)} className={"flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[12px] transition " + (puCode === n.code ? "bg-emerald-500/15 text-white" : "bg-white/[0.03] text-slate-300")}>
+                      <span className="min-w-0 truncate">{n.name}</span>
+                      <span className="ml-2 shrink-0 font-mono text-[10px] text-slate-500">{n.distanceKm < 1 ? Math.round(n.distanceKm * 1000) + " m" : n.distanceKm.toFixed(1) + " km"}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Card>
+            <Card className="space-y-2 p-4">
+              <p className="label-caps">Or select manually</p>
+              <select className={sel} value={stateCode} onChange={(e) => { setPending(null); setStateCode(e.target.value); }}>
+                <option value="">State…</option>
+                {[...STATES].sort((a, b) => a.name.localeCompare(b.name)).map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+              </select>
+              <select className={sel} value={lgaCode} disabled={!lgas.length} onChange={(e) => { setPending(null); setLgaCode(e.target.value); }}>
+                <option value="">Local Government Area…</option>
+                {lgas.map((l) => <option key={l.code} value={l.code}>{l.code} · {titleCase(l.name)}</option>)}
+              </select>
+              <select className={sel} value={wardCode} disabled={!wards.length} onChange={(e) => { setPending(null); setWardCode(e.target.value); }}>
+                <option value="">Ward / Registration Area…</option>
+                {wards.map((w) => <option key={w.code} value={w.code}>{w.code} · {titleCase(w.name)}</option>)}
+              </select>
+              <select className={sel} value={puCode} disabled={!pus.length} onChange={(e) => setPuCode(e.target.value)}>
+                <option value="">Polling Unit…</option>
+                {pus.map((p) => <option key={p.code} value={p.code}>{p.code.split("/")[3]} · {p.name}</option>)}
+              </select>
+            </Card>
+            {pu && st && (
+              <Card className="p-4 rise">
+                <p className="label-caps">Selected · INEC code</p>
+                <p className="mt-1 font-mono text-[15px] text-emerald-300">{pu.code}</p>
+                <p className="mt-1 text-[14px] font-medium text-white">{pu.name}</p>
+                <p className="text-[12px] text-slate-400">{ward && titleCase(ward.name)} · {lga && titleCase(lga.name)} · {st.name}</p>
+                <p className="mt-2 text-[11px] text-slate-500">{pu.lat != null ? "INEC coordinates " + pu.lat.toFixed(4) + ", " + pu.lng?.toFixed(4) + (gpsDist != null ? " · you are " + (gpsDist < 1 ? Math.round(gpsDist * 1000) + " m" : gpsDist.toFixed(1) + " km") + " away" : "") : "INEC has not published coordinates for this PU — GPS weight unavailable."}</p>
+                <p className="mt-2 text-[11px] text-slate-500">Status: Awaiting Election Day Reports until citizens submit.</p>
               </Card>
             )}
           </section>
         )}
 
         {step === 2 && (
-          <section className="rise space-y-3">
-            <h2 className="text-[28px] font-bold tracking-tight text-white">Announced count</h2>
-            <div className="no-scrollbar -mx-4 overflow-x-auto px-4">
-              <div className="inline-flex rounded-2xl bg-white/[0.05] p-1 hairline">
-                {TIERS.map((t) => (
-                  <button key={t.id} onClick={() => { setTier(t.id); haptic("select"); }} className={"shrink-0 rounded-xl px-3.5 py-2 text-[13px] font-medium transition " + (tier === t.id ? "bg-white/[0.14] text-white" : "text-slate-400")}>
-                    {t.short}
-                  </button>
-                ))}
-              </div>
+          <section className="space-y-3 rise">
+            <div>
+              <h2 className="text-[24px] font-semibold tracking-tight text-white">Announced result</h2>
+              <p className="mt-1 text-[13px] text-slate-400">Copy the figures read out at {pu?.name ?? "your PU"}.</p>
             </div>
-
-            <Card className="divide-y divide-white/[0.06]">
-              {PARTIES.map((p) => (
-                <div key={p.id} className="flex items-center gap-3 px-4 py-3">
-                  <div className="w-24">
-                    <PartyBadge id={p.id} />
-                    <p className="mt-1 truncate text-[11px] text-slate-500">{p.name}</p>
-                  </div>
-                  <div className="flex flex-1 items-center rounded-2xl bg-white/[0.04] hairline">
-                    <button onClick={() => bump(p.id, -1)} className="h-12 w-12 shrink-0 text-xl text-slate-400 active:text-white" aria-label={"Decrease " + p.short}>−</button>
-                    <input inputMode="numeric" pattern="[0-9]*" className={numIn} placeholder="0" value={votes[p.id] ?? ""} onChange={(e) => setVotes({ ...votes, [p.id]: e.target.value.replace(/\D/g, "").slice(0, 6) })} />
-                    <button onClick={() => bump(p.id, 1)} className="h-12 w-12 shrink-0 text-xl text-slate-400 active:text-white" aria-label={"Increase " + p.short}>+</button>
-                  </div>
-                </div>
-              ))}
-            </Card>
-
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  ["Accredited", accredited, setAccredited],
-                  ["Valid", valid, setValid],
-                  ["Rejected", rejected, setRejected],
-                ] as [string, string, (v: string) => void][]
-              ).map(([label, val, set]) => (
-                <Card key={label} className="px-2 py-2.5 text-center">
-                  <p className="label-caps">{label}</p>
-                  <input inputMode="numeric" pattern="[0-9]*" className={numIn + " mt-1 !text-[18px]"} placeholder="0" value={val} onChange={(e) => set(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+            <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
+              {TIERS.map((t) => <Chip key={t.id} on={tier === t.id} onClick={() => setTier(t.id)}>{t.label}</Chip>)}
+            </div>
+            {race && race.constituencies.length > 0 && (
+              <select className={sel} value={constituency} onChange={(e) => setConstituency(e.target.value)}>
+                <option value="">{tier === "senate" ? "Your senatorial district…" : "Your federal constituency…"}</option>
+                {race.constituencies.map((c) => <option key={c} value={c}>{titleCase(c)}</option>)}
+              </select>
+            )}
+            {!race && <div className="h-24 animate-pulse rounded-[20px] bg-white/[0.03]" />}
+            {race && ballot.length === 0 && (
+              <Card className="p-4">
+                <p className="text-[14px] font-semibold text-white">{race.status === "select-constituency" ? "Choose your constituency" : race.status === "none" ? "No INEC election here" : "Official INEC Candidate List Pending"}</p>
+                <p className="mt-1 text-[12px] leading-relaxed text-slate-400">{race.note}</p>
+              </Card>
+            )}
+            {race && ballot.length > 0 && (
+              <>
+                <p className="px-1 text-[11px] text-slate-500">{race.label} · {ballot.length} parties on the {race.status === "siec" ? "SIEC" : "INEC"} ballot</p>
+                <Card className="divide-y divide-white/[0.05]">
+                  {ballot.map((pid) => {
+                    const c = candidateOf(pid);
+                    return (
+                      <div key={pid} className="flex items-center gap-3 px-3 py-2.5">
+                        {c ? <Portrait src={c.portrait?.src} partyId={pid} label={c.name} size={36} /> : <PartyLogo id={pid} size={36} />}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[13px] font-semibold text-white">{pid}</p>
+                          <p className="truncate text-[11px] text-slate-400">{c ? (c.name ? titleCase(c.name) : "Court order · name not listed") : PARTY_BY_ID[pid]?.name}</p>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button onClick={() => bump(pid, -1)} className="h-9 w-9 rounded-full bg-white/[0.06] text-[18px] text-slate-300 active:scale-90">−</button>
+                          <input inputMode="numeric" value={votes[pid] ?? ""} onChange={(e) => setVotes({ ...votes, [pid]: e.target.value.replace(/\D/g, "") })} placeholder="0" className="w-16 bg-transparent text-center text-[18px] font-semibold tabular-nums text-white outline-none placeholder:text-slate-600" />
+                          <button onClick={() => bump(pid, 1)} className="h-9 w-9 rounded-full bg-white/[0.06] text-[18px] text-slate-300 active:scale-90">+</button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </Card>
-              ))}
-            </div>
-
-            <Card className="flex items-center justify-between p-4">
-              <div>
-                <p className="label-caps">Live sum check</p>
-                <p className="mt-1 text-[15px] font-semibold tabular-nums text-white">
-                  {fmt(nums.sum)} <span className="text-slate-500">/ {valid === "" ? "—" : fmt(nums.va)} valid</span>
-                </p>
-              </div>
-              {nums.sumOk ? (
-                <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-[12px] font-semibold text-emerald-300">✓ Balanced</span>
-              ) : (
-                <button onClick={() => setValid(String(nums.sum))} className="rounded-full bg-white/[0.08] px-3 py-1.5 text-[12px] font-medium text-white active:scale-95">Use {fmt(nums.sum)}</button>
-              )}
-            </Card>
-
-            <Card className="p-4">
-              <p className="label-caps">PU winner preview</p>
-              <div className="mt-2 flex items-center justify-between">
-                {nums.winner ? (
-                  <span className="flex items-center gap-2 text-[16px] font-semibold text-white"><PartyBadge id={nums.winner} /> {PARTY_BY_ID[nums.winner].name}</span>
-                ) : (
-                  <span className="text-[14px] text-slate-500">{nums.sum > 0 ? "Tie at the top" : "Awaiting counts"}</span>
-                )}
-                {nums.winner && <span className="text-[13px] tabular-nums text-slate-400">{((nums.v[nums.winner] / Math.max(1, nums.sum)) * 100).toFixed(1)}%</span>}
-              </div>
-              <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-white/[0.06]">
-                {PARTIES.map((p) => <div key={p.id} className="transition-all duration-500" style={{ width: (nums.sum ? (nums.v[p.id] / nums.sum) * 100 : 0) + "%", backgroundColor: p.color }} />)}
-              </div>
-            </Card>
-
-            {nums.errs.length > 0 && (nums.sum > 0 || accredited !== "") && (
-              <ul className="space-y-1 px-1 text-[12px] text-rose-300">
-                {nums.errs.map((e) => <li key={e}>• {e}</li>)}
-              </ul>
+                <div className="grid grid-cols-3 gap-2">
+                  {([["Accredited", accredited, setAccredited], ["Valid", valid, setValid], ["Rejected", rejected, setRejected]] as const).map(([k, v, set]) => (
+                    <Card key={k} className="px-2 py-3">
+                      <p className="text-center text-[10px] font-semibold uppercase tracking-wider text-slate-500">{k}</p>
+                      <input inputMode="numeric" value={v} onChange={(e) => set(e.target.value.replace(/\D/g, ""))} placeholder="0" className={numIn} />
+                    </Card>
+                  ))}
+                </div>
+                <p className={"px-1 text-[12px] " + (nums.sumOk ? "text-emerald-300" : "text-slate-500")}>Party total {fmt(nums.sum)}{valid !== "" ? (nums.sumOk ? " ✓ matches valid votes" : " ≠ valid " + fmt(nums.va)) : ""}</p>
+                {nums.errs.length > 0 && nums.sum > 0 && <p className="px-1 text-[12px] text-amber-300">{nums.errs[0]}</p>}
+              </>
             )}
           </section>
         )}
 
         {step === 3 && (
-          <section className="rise space-y-3">
-            <h2 className="text-[28px] font-bold tracking-tight text-white">Capture proof</h2>
-
+          <section className="space-y-3 rise">
+            <div>
+              <h2 className="text-[24px] font-semibold tracking-tight text-white">Proof</h2>
+              <p className="mt-1 text-[13px] text-slate-400">Evidence makes your report count toward consensus.</p>
+            </div>
             <Card className="flex items-center gap-4 p-4">
-              <Ring value={weight} color={meterColor} label="conf." />
-              <div className="flex-1">
-                <p className="text-[15px] font-semibold text-white">Evidence Confidence</p>
-                <p className="mt-0.5 text-[12px] leading-snug text-slate-400">
-                  {weight >= 40 ? "Evidence-backed — counts toward quorum." : "Text-only reports never lock or override a PU."}
-                </p>
-                <div className="mt-2 flex gap-1.5 text-[10px] font-semibold">
-                  <span className={"rounded-full px-2 py-0.5 " + (video ? "bg-emerald-400/15 text-emerald-300" : "bg-white/[0.05] text-slate-500")}>VIDEO 45</span>
-                  <span className={"rounded-full px-2 py-0.5 " + (photo ? "bg-teal-300/15 text-teal-200" : "bg-white/[0.05] text-slate-500")}>EC8A 40</span>
-                  <span className={"rounded-full px-2 py-0.5 " + (gpsOk ? "bg-sky-400/15 text-sky-300" : "bg-white/[0.05] text-slate-500")}>GPS 15</span>
-                </div>
+              <Ring value={weight} color={meterColor} size={64} />
+              <div className="text-[12px] text-slate-400">
+                <p className="text-[14px] font-semibold text-white">Confidence {weight}/100</p>
+                <p>Video +45 · Form EC8A photo +40 · GPS ≤ 500 m +15</p>
               </div>
             </Card>
-
-            {[
-              { kind: "video" as const, m: video, title: "10-second announcement video", hint: "Presiding officer announcing the PU result", pts: 45, accept: "video/*", icon: "M15 10l4.55-2.28A1 1 0 0 1 21 8.62v6.76a1 1 0 0 1-1.45.9L15 14M5 18h8a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2z" },
-              { kind: "photo" as const, m: photo, title: "Form EC8A / posted tally photo", hint: "Full sheet, signatures and stamp visible", pts: 40, accept: "image/*", icon: "M9 12h6M9 16h6M9 8h2M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" },
-            ].map((x) => (
-              <label key={x.kind} className={"flex cursor-pointer items-center gap-4 rounded-[20px] p-4 transition active:scale-[0.99] " + (x.m ? "bg-emerald-500/[0.08] ring-1 ring-emerald-400/30" : "bg-[#11161d] hairline")}>
-                <input type="file" accept={x.accept} capture="environment" className="hidden" onChange={(e) => (x.kind === "video" ? onVideo(e.target.files?.[0]) : onPhoto(e.target.files?.[0]))} />
-                <div className="relative flex h-16 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white/[0.05]">
-                  {x.m?.thumb ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={x.m.thumb} alt="" className="h-full w-full object-cover" />
-                  ) : (
-                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={x.m ? "#34d399" : "#64748b"} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={x.icon} /></svg>
-                  )}
-                  {x.kind === "video" && x.m?.seconds != null && <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-[9px] tabular-nums text-white">{x.m.seconds}s</span>}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[14px] font-semibold text-white">{x.title}</p>
-                  <p className="truncate text-[12px] text-slate-400">{x.m ? (x.kind === "video" && x.m.seconds != null && x.m.seconds > 20 ? "Too long — keep it ~10s" : "Attached · tap to replace") : x.hint}</p>
-                </div>
-                <span className={"shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold tabular-nums " + (x.m ? "bg-emerald-400 text-black" : "bg-white/[0.06] text-slate-300")}>{x.m ? "✓ +" + x.pts : "+" + x.pts}</span>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block cursor-pointer">
+                <Card className={"flex aspect-square flex-col items-center justify-center gap-1 overflow-hidden p-2 text-center " + (video ? "ring-1 ring-emerald-400/50" : "")}>
+                  {video?.thumb ? <img src={video.thumb} alt="" className="h-full w-full rounded-xl object-cover" /> : (<><span className="text-[26px]">🎥</span><span className="text-[12px] font-medium text-white">Announcement video</span><span className="text-[10px] text-slate-500">≤ 20 s · +45</span></>)}
+                </Card>
+                <input type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => onVideo(e.target.files?.[0])} />
               </label>
-            ))}
-
-            <Card className="flex items-center justify-between px-4 py-3">
-              <span className="text-[13px] text-slate-300">GPS proximity</span>
-              <span className={"text-[12px] font-medium " + (gpsOk ? "text-sky-300" : "text-slate-500")}>{gps && pu ? (gpsOk ? "Verified · " + km(gps, pu).toFixed(1) + " km · +15" : "Too far (0)") : "Not shared — add in Step 1"}</span>
+              <label className="block cursor-pointer">
+                <Card className={"flex aspect-square flex-col items-center justify-center gap-1 overflow-hidden p-2 text-center " + (photo ? "ring-1 ring-emerald-400/50" : "")}>
+                  {photo?.thumb ? <img src={photo.thumb} alt="" className="h-full w-full rounded-xl object-cover" /> : (<><span className="text-[26px]">📄</span><span className="text-[12px] font-medium text-white">Form EC8A photo</span><span className="text-[10px] text-slate-500">result sheet · +40</span></>)}
+                </Card>
+                <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => onPhoto(e.target.files?.[0])} />
+              </label>
+            </div>
+            <Card className="flex items-center justify-between p-4">
+              <div className="text-[12px]"><p className="font-medium text-white">GPS proximity</p><p className="text-slate-500">{gpsDist == null ? "Use “Find nearest” on step 1" : (gpsDist < 1 ? Math.round(gpsDist * 1000) + " m" : gpsDist.toFixed(1) + " km") + " from the INEC PU"}</p></div>
+              <span className={"rounded-full px-2.5 py-1 text-[11px] font-semibold " + (gpsOk ? "bg-emerald-500/15 text-emerald-300" : "bg-white/[0.06] text-slate-500")}>{gpsOk ? "+15" : "0"}</span>
             </Card>
-
             <Card className="p-4">
-              <label className="flex items-center justify-between gap-3">
-                <span>
-                  <span className="block text-[15px] font-semibold text-white">Anonymous exit survey</span>
-                  <span className="text-[12px] text-slate-400">Optional · stored separately · never added to tallies</span>
-                </span>
-                <span className={"relative h-[31px] w-[51px] shrink-0 rounded-full transition " + (surveyOn ? "bg-emerald-500" : "bg-white/[0.14]")}>
-                  <input type="checkbox" checked={surveyOn} onChange={(e) => setSurveyOn(e.target.checked)} className="absolute inset-0 opacity-0" />
-                  <span className={"absolute top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow transition-all " + (surveyOn ? "left-[22px]" : "left-[2px]")} />
-                </span>
-              </label>
+              <button onClick={() => setSurveyOn(!surveyOn)} className="flex w-full items-center justify-between text-left">
+                <span><span className="block text-[14px] font-medium text-white">Optional exit survey</span><span className="text-[11px] text-slate-500">Anonymous · never added to tallies</span></span>
+                <span className={"h-6 w-10 rounded-full p-0.5 transition " + (surveyOn ? "bg-emerald-500" : "bg-white/[0.1]")}><span className={"block h-5 w-5 rounded-full bg-white transition " + (surveyOn ? "translate-x-4" : "")} /></span>
+              </button>
               {surveyOn && (
-                <div className="rise mt-4 space-y-4">
+                <div className="mt-3 space-y-3 rise">
                   <div>
-                    <p className="label-caps mb-2">Who did you vote for?</p>
+                    <p className="mb-1.5 text-[12px] text-slate-400">Who did you vote for?</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {[...PARTIES.map((p) => p.id), "prefer-not"].map((id) => (
-                        <Chip key={id} on={votedFor === id} onClick={() => setVotedFor(votedFor === id ? null : id)}>{id === "prefer-not" ? "Prefer not to say" : PARTY_BY_ID[id].short}</Chip>
-                      ))}
+                      {(ballot.length ? ballot : PARTIES.map((p) => p.acronym)).map((pid) => <Chip key={pid} on={votedFor === pid} onClick={() => setVotedFor(pid)}>{pid}</Chip>)}
+                      <Chip on={votedFor === "prefer-not"} onClick={() => setVotedFor("prefer-not")}>Prefer not to say</Chip>
                     </div>
                   </div>
                   <div>
-                    <p className="label-caps mb-2">How was voting?</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {EXPERIENCES.map((x) => <Chip key={x} on={experience === x} onClick={() => setExperience(experience === x ? null : x)}>{x}</Chip>)}
-                    </div>
+                    <p className="mb-1.5 text-[12px] text-slate-400">How was voting?</p>
+                    <div className="flex flex-wrap gap-1.5">{EXPERIENCES.map((x) => <Chip key={x} on={experience === x} onClick={() => setExperience(x)}>{x}</Chip>)}</div>
                   </div>
                   <div>
-                    <p className="label-caps mb-2">Witnessed any of these?</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {ISSUES.map((x) => <Chip key={x} tone="rose" on={issues.includes(x)} onClick={() => setIssues(issues.includes(x) ? issues.filter((i) => i !== x) : [...issues, x])}>{x}</Chip>)}
-                    </div>
+                    <p className="mb-1.5 text-[12px] text-slate-400">Did you witness…</p>
+                    <div className="flex flex-wrap gap-1.5">{ISSUES.map((x) => <Chip key={x} tone="rose" on={issues.includes(x)} onClick={() => setIssues(issues.includes(x) ? issues.filter((y) => y !== x) : [...issues, x])}>{x}</Chip>)}</div>
                   </div>
                 </div>
               )}
@@ -593,61 +545,26 @@ export default function MiniApp() {
         )}
 
         {step === 4 && result && (
-          <section className="rise space-y-3">
-            <div className="flex flex-col items-center pt-2 text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-full" style={{ backgroundColor: STATUS_META[result.consensus.status].hex + "22", boxShadow: "0 0 32px " + STATUS_META[result.consensus.status].hex + "55" }}>
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={STATUS_META[result.consensus.status].hex} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-              </div>
-              <h2 className="mt-3 text-[24px] font-bold tracking-tight text-white">Report received</h2>
-              <p className="text-[13px] text-slate-400">Consensus Telemetry Receipt</p>
-            </div>
-
-            <Card className="overflow-hidden">
-              <div className="flex items-center gap-4 p-4">
-                <Ring value={result.weight} color={result.evidenceBacked ? "#22c55e" : "#f59e0b"} label="weight" />
-                <div className="flex-1">
-                  <StatusChip status={result.consensus.status} />
-                  <p className="mt-2 text-[12px] leading-snug text-slate-400">{result.consensus.reason}</p>
-                </div>
-              </div>
-              <div className="grid grid-cols-3 divide-x divide-white/[0.06] hairline-t">
-                {[
-                  [result.matchingCitizens, "matched you"],
-                  [result.consensus.matchingEvidence, "lead proofs"],
-                  [result.consensus.totalSubmissions, "total reports"],
-                ].map(([v, k]) => (
-                  <div key={k as string} className="py-3 text-center">
-                    <p className="text-[20px] font-semibold tabular-nums text-white">{v as number}</p>
-                    <p className="text-[10px] text-slate-500">{k as string}</p>
-                  </div>
-                ))}
-              </div>
+          <section className="space-y-3 rise">
+            <Card className="p-5 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/15 text-[26px] text-emerald-300">✓</div>
+              <h2 className="mt-3 text-[22px] font-semibold text-white">Report received</h2>
+              <p className="mt-1 text-[12px] text-slate-400">{result.race} · {result.pu.name}</p>
+              <p className="font-mono text-[11px] text-slate-500">{result.pu.code} · {result.submissionId}</p>
             </Card>
-
-            <Card className="p-4 font-mono text-[11px]">
-              {[
-                ["RECEIPT", result.submissionId.slice(-12).toUpperCase()],
-                ["TIMESTAMP", new Date(submittedAt).toISOString().replace("T", " ").slice(0, 19) + "Z"],
-                ["PU", pu?.code ?? ""],
-                ["TIER", (TIERS.find((t) => t.id === tier)?.label ?? "").toUpperCase()],
-                ["VIDEO / EC8A / GPS", "+" + result.breakdown.video + " / +" + result.breakdown.photo + " / +" + result.breakdown.gps],
-                ["GPS DISTANCE", result.gpsDistanceKm != null ? result.gpsDistanceKm + " KM" : "—"],
-                ["IDENTITY", result.telegramVerified ? "TELEGRAM · SIGNED" : tg ? "TELEGRAM · UNSIGNED" : "BROWSER DEVICE"],
-                ["CONSENSUS MATCH", result.consensus.youMatchConsensus ? "YES" : "NO · LOGGED"],
-                ["PU WINNER", result.consensus.winner ? PARTY_BY_ID[result.consensus.winner].short : "—"],
-              ].map(([k, v]) => (
-                <div key={k} className="flex justify-between py-1 hairline-b last:border-0">
-                  <span className="text-slate-500">{k}</span>
-                  <span className="tabular-nums text-slate-200">{v}</span>
-                </div>
-              ))}
-              {result.duplicateMedia && <p className="mt-2 text-rose-300">MEDIA MATCHED ANOTHER CITIZEN&apos;S UPLOAD · NO WEIGHT</p>}
+            <Card className="space-y-2 p-4 text-[13px]">
+              <div className="flex items-center justify-between"><span className="text-slate-400">PU status</span><StatusChip status={result.consensus.status} /></div>
+              <p className="text-[12px] text-slate-500">{result.consensus.reason}</p>
+              <div className="flex justify-between"><span className="text-slate-400">Your evidence weight</span><span className="tabular-nums text-white">{result.weight} (video {result.breakdown.video} · photo {result.breakdown.photo} · GPS {result.breakdown.gps})</span></div>
+              <div className="flex justify-between"><span className="text-slate-400">Citizens matching you</span><span className="tabular-nums text-white">{result.matchingCitizens}</span></div>
+              <div className="flex justify-between"><span className="text-slate-400">Reports at this PU</span><span className="tabular-nums text-white">{result.consensus.totalSubmissions}</span></div>
+              {result.consensus.winner && <div className="flex justify-between"><span className="text-slate-400">Consensus leader</span><PartyBadge id={result.consensus.winner} small /></div>}
+              {result.duplicateMedia && <p className="text-[12px] text-amber-300">This media was already used by another reporter, so it earned no weight.</p>}
+              <p className="pt-1 text-[11px]" style={{ color: STATUS_META[result.consensus.status].hex }}>{STATUS_META[result.consensus.status].label}</p>
             </Card>
-
-            <Link href="/" className="block rounded-[20px] bg-emerald-500 py-4 text-center text-[15px] font-semibold text-black active:scale-[0.98]">View live results</Link>
             <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => again(false)} className="rounded-[20px] bg-white/[0.06] py-3.5 text-[13px] font-medium text-white active:scale-[0.98]">Report another</button>
-              {!tg && <button onClick={() => again(true)} className="rounded-[20px] bg-white/[0.06] py-3.5 text-[13px] font-medium text-white active:scale-[0.98]">Demo: new citizen</button>}
+              <Link href="/" className="rounded-[20px] bg-emerald-500 py-3.5 text-center text-[13px] font-semibold text-black">View live results</Link>
+              <button onClick={again} className="rounded-[20px] bg-white/[0.06] py-3.5 text-[13px] font-medium text-white active:scale-[0.98]">Report another race</button>
             </div>
           </section>
         )}
@@ -659,19 +576,19 @@ export default function MiniApp() {
         <footer className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-md glass px-4 pb-[max(14px,env(safe-area-inset-bottom))] pt-3" style={{ borderWidth: "1px 0 0 0" }}>
           {busy && <p className="mb-2 text-center text-[12px] text-slate-400">{busy}</p>}
           <div className="flex gap-2">
-            {step > 1 && (
-              <button onClick={() => setStep((step - 1) as Step)} className="rounded-[18px] bg-white/[0.08] px-6 py-4 text-[15px] font-semibold text-white active:scale-[0.98]">Back</button>
-            )}
+            {step > 1 && <button onClick={() => setStep((step - 1) as Step)} className="rounded-[18px] bg-white/[0.08] px-6 py-4 text-[15px] font-semibold text-white active:scale-[0.98]">Back</button>}
             {step === 1 && <button disabled={!pu} onClick={() => setStep(2)} className="flex-1 rounded-[18px] bg-emerald-500 py-4 text-[15px] font-semibold text-black transition active:scale-[0.98] disabled:bg-white/[0.08] disabled:text-slate-500">Continue</button>}
             {step === 2 && <button disabled={nums.errs.length > 0} onClick={() => setStep(3)} className="flex-1 rounded-[18px] bg-emerald-500 py-4 text-[15px] font-semibold text-black transition active:scale-[0.98] disabled:bg-white/[0.08] disabled:text-slate-500">Continue</button>}
-            {step === 3 && (
-              <button disabled={!!busy} onClick={submit} className="flex-1 rounded-[18px] bg-emerald-500 py-4 text-[15px] font-semibold text-black transition active:scale-[0.98] disabled:opacity-50">
-                {weight >= 40 ? "Submit · confidence " + weight : "Submit text-only report"}
-              </button>
-            )}
+            {step === 3 && <button disabled={!!busy} onClick={submit} className="flex-1 rounded-[18px] bg-emerald-500 py-4 text-[15px] font-semibold text-black transition active:scale-[0.98] disabled:opacity-50">{weight >= 40 ? "Submit · confidence " + weight : "Submit text-only report"}</button>}
           </div>
         </footer>
       )}
     </div>
   );
+}
+
+function haversineKm(aLat: number, aLng: number, bLat: number, bLng: number) {
+  const R = 6371, r = Math.PI / 180;
+  const h = Math.sin(((bLat - aLat) * r) / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(((bLng - aLng) * r) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
 }

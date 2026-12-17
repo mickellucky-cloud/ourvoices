@@ -14,8 +14,8 @@ export const RULES = {
   disputeMinCount: 2,
   /** ...if its weight is at least this share of the leading cluster's weight. */
   disputeRatio: 0.5,
-  /** Demo GPS proximity radius (km). Use ~0.3 km with real INEC PU coordinates. */
-  gpsRadiusKm: 30,
+  /** GPS proximity radius (km) to the INEC polling-unit coordinates. */
+  gpsRadiusKm: 0.5,
 } as const;
 
 export type ConsensusStatus = "verified" | "pending" | "disputed" | "unreported";
@@ -24,6 +24,8 @@ export interface Submission {
   id: string;
   puId: string;
   tier: TierId;
+  /** Race identifier, e.g. PRES-NG, GOV-LA, SEN-LA-LAGOS CENTRAL */
+  race: string;
   userId: string;
   votes: Record<string, number>;
   accredited: number;
@@ -51,8 +53,8 @@ export function isEvidenceBacked(s: Pick<Submission, "weight" | "hasVideo" | "ha
   return (s.hasVideo || s.hasPhoto) && s.weight >= RULES.evidenceMin;
 }
 
-export function signature(votes: Record<string, number>, partyIds: string[]): string {
-  return partyIds.map((p) => String(votes[p] ?? 0)).join("|");
+export function signature(race: string, votes: Record<string, number>): string {
+  return race + "#" + Object.keys(votes).sort().map((p) => p + ":" + (votes[p] ?? 0)).join("|");
 }
 
 export interface Cluster {
@@ -93,7 +95,7 @@ function winnerOf(votes: Record<string, number>): string | null {
   return tie || bestV <= 0 ? null : best;
 }
 
-export function computeConsensus(subs: Submission[], partyIds: string[]): Consensus {
+export function computeConsensus(subs: Submission[]): Consensus {
   if (subs.length === 0) {
     return {
       status: "unreported",
@@ -110,7 +112,7 @@ export function computeConsensus(subs: Submission[], partyIds: string[]): Consen
 
   const map = new Map<string, Cluster>();
   for (const s of subs) {
-    const sig = signature(s.votes, partyIds);
+    const sig = signature(s.race, s.votes);
     let c = map.get(sig);
     if (!c) {
       c = {

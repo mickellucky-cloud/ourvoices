@@ -5,7 +5,7 @@ export const STATUS_META: Record<ConsensusStatus, { label: string; cls: string; 
   verified: { label: "Citizen-Verified", cls: "bg-emerald-500/10 text-emerald-300 ring-emerald-400/25", dot: "bg-emerald-400", hex: "#10b981" },
   pending: { label: "Pending Quorum", cls: "bg-amber-500/10 text-amber-300 ring-amber-400/25", dot: "bg-amber-400", hex: "#f59e0b" },
   disputed: { label: "Disputed", cls: "bg-rose-500/10 text-rose-300 ring-rose-400/25", dot: "bg-rose-500", hex: "#e11d48" },
-  unreported: { label: "No reports", cls: "bg-white/5 text-slate-400 ring-white/10", dot: "bg-slate-500", hex: "#64748b" },
+  unreported: { label: "Awaiting Election Day Reports", cls: "bg-white/5 text-slate-400 ring-white/10", dot: "bg-slate-500", hex: "#64748b" },
 };
 
 export function Emblem({ size = 36 }: { size?: number }) {
@@ -43,38 +43,41 @@ export function StatusChip({ status, small }: { status: ConsensusStatus; small?:
   );
 }
 
+export function PartyLogo({ id, size = 28 }: { id: string; size?: number }) {
+  const p = PARTY_BY_ID[id];
+  if (!p) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={p.logo} alt={p.name + " logo (INEC)"} width={size} height={size} loading="lazy" className="shrink-0 rounded-md bg-white object-contain p-[2px]" style={{ width: size, height: size }} />
+  );
+}
+
 export function PartyBadge({ id, small }: { id: string | null; small?: boolean }) {
   if (!id) return <span className="text-xs text-slate-500">—</span>;
   const p = PARTY_BY_ID[id];
+  if (!p) return <span className="text-xs text-slate-400">{id}</span>;
   return (
-    <span
-      className={"inline-flex items-center gap-1 rounded-md font-semibold tracking-wide " + (small ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-[11px]")}
-      style={{ backgroundColor: p.color + "22", color: p.color, boxShadow: "inset 0 0 0 1px " + p.color + "55" }}
-    >
-      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: p.color }} />
-      {p.short}
+    <span className={"inline-flex items-center gap-1.5 rounded-md bg-white/[0.06] font-semibold tracking-wide text-slate-100 ring-1 ring-white/10 " + (small ? "py-0.5 pl-0.5 pr-1.5 text-[10px]" : "py-0.5 pl-0.5 pr-2 text-[11px]")}>
+      <PartyLogo id={id} size={small ? 14 : 18} />
+      {p.acronym}
     </span>
   );
 }
 
-export function Avatar({ partyId, label, size = 44 }: { partyId: string; label: string; size?: number }) {
+export function Portrait({ src, partyId, label, size = 44 }: { src?: string | null; partyId: string; label: string; size?: number }) {
+  if (src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={src} alt={"Portrait of " + label} width={size} height={size} loading="lazy" className="shrink-0 rounded-full object-cover object-top ring-1 ring-white/15" style={{ width: size, height: size }} />
+    );
+  }
   const p = PARTY_BY_ID[partyId];
-  const initials = label
-    .split(" ")
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join("");
   return (
-    <div
-      className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-full"
-      style={{ width: size, height: size, background: "radial-gradient(circle at 30% 25%, " + p.color + "aa, #0d1117 75%)", boxShadow: "inset 0 0 0 1px " + p.color + "66" }}
-      aria-label={"Portrait placeholder for " + label}
-    >
-      <svg viewBox="0 0 24 24" className="absolute bottom-0 h-[78%] w-[78%] text-white/15" fill="currentColor" aria-hidden>
-        <circle cx="12" cy="8" r="4.2" />
-        <path d="M3.5 24c0-4.7 3.8-8.5 8.5-8.5s8.5 3.8 8.5 8.5z" />
-      </svg>
-      <span className="relative text-[11px] font-semibold tracking-wide text-white/90">{initials}</span>
+    <div className="flex shrink-0 items-center justify-center rounded-full bg-white ring-1 ring-white/15" style={{ width: size, height: size }} title={"No verified public-domain portrait — showing " + (p?.acronym ?? partyId) + " logo"}>
+      {p && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={p.logo} alt={p.name + " logo"} className="rounded-full object-contain" style={{ width: size * 0.78, height: size * 0.78 }} />
+      )}
     </div>
   );
 }
