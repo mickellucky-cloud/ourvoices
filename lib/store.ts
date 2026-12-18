@@ -4,7 +4,8 @@
 import { PARTY_BY_ID, STATE_BY_CODE, STATES, type TierId, type Zone } from "./data";
 import { RULES, computeConsensus, evidenceWeight, isEvidenceBacked, type Consensus, type ConsensusStatus, type Submission } from "./consensus";
 import { getIndex, getStateDir, haversine, puCode, resolvePU } from "./inec";
-import { raceFor, type Race } from "./candidates";
+import { createHash } from "crypto";
+import { CANDIDATES, raceFor, type Race } from "./candidates";
 import { db, hasBlob, hasDb } from "./db";
 import { ocrMismatches as diffOcr } from "./ec8a-parser";
 import { PULSE_ALERT_TAGS, PULSE_TAGS, PULSE_HOURS, PULSE_WINDOW_MS, emptyPulseCounts, type PulseLogItem, type PulsePayload, type PulseStateSummary, type PulseTag } from "./pulse";
@@ -197,6 +198,26 @@ export interface StateResult extends Tally {
   zone: Zone;
   lgas: number;
   wards: number;
+  /** Leading party from pending (unverified) citizen reports when verified === 0. */
+  pendingLeader: string | null;
+  /** True on governorship tier for states not holding a 6 Feb 2027 governorship election (off-cycle or FCT). */
+  govOffCycle?: boolean;
+}
+
+export interface PartySeatCount {
+  party: string;
+  won: number;
+  leading: number;
+}
+
+export interface SeatsSummary {
+  totalSeats: number;
+  threshold: number | null;
+  called: number;
+  leadingTotal: number;
+  unitLabel: "seats" | "states";
+  offCycleStates?: string[];
+  byParty: PartySeatCount[];
 }
 
 export interface LgaSummary { code: string; name: string; wards: number; pus: number; reported: number; verified: number; disputed: number; leader: string | null }
@@ -214,6 +235,7 @@ export interface ResultsPayload {
   rules: typeof RULES;
   survey: SurveySummary;
   spread: Spread | null;
+  seats: SeatsSummary | null;
 }
 
 export const DISCLAIMER =
@@ -230,18 +252,125 @@ export async function getResults(tier: TierId, stateCode?: string | null, consti
   const idx = await getIndex();
   const national = emptyTally(idx.totals.pollingUnits);
   const byState = new Map<string, Tally>();
-  for (const st of idx.states) byState.set(st.code, emptyTally(st.pollingUnits));
+  const pendingVotesByState = new Map<string, Record<string, number>>();
+  const raceVotes = new Map<string, { verified: Record<string, number>; pending: Record<string, number>; verifiedCount: number; pendingCount: number }>();
+  for (const st of idx.states) {
+    byState.set(st.code, emptyTally(st.pollingUnits));
+    pendingVotesByState.set(st.code, {});
+  }
   const race = raceFor(tier, stateCode, constituency);
   for (const [k] of s.subs) {
     const [pu, t] = k.split("::");
     if (t !== tier) continue;
     const c = consensusFor(pu, tier);
-    // When a specific race is selected (e.g. one senatorial district), only count that race in the scoped tally.
     addPU(national, c);
     const sc = puState(pu);
-    if (sc) addPU(byState.get(sc)!, c);
+    if (sc) {
+      addPU(byState.get(sc)!, c);
+      if (c.status === "pending" && c.leading?.votes) {
+        const pv = pendingVotesByState.get(sc)!;
+        for (const [p, v] of Object.entries(c.leading.votes)) pv[p] = (pv[p] ?? 0) + v;
+      }
+    }
+    if ((tier === "senate" || tier === "reps") && c.leading?.submissions[0]?.race) {
+      const rKey = c.leading.submissions[0].race;
+      let rv = raceVotes.get(rKey);
+      if (!rv) { rv = { verified: {}, pending: {}, verifiedCount: 0, pendingCount: 0 }; raceVotes.set(rKey, rv); }
+      if (c.status === "verified" && c.votes) {
+        rv.verifiedCount += 1;
+        for (const [p, v] of Object.entries(c.votes)) rv.verified[p] = (rv.verified[p] ?? 0) + v;
+      } else if (c.status === "pending" && c.leading?.votes) {
+        rv.pendingCount += 1;
+        for (const [p, v] of Object.entries(c.leading.votes)) rv.pending[p] = (rv.pending[p] ?? 0) + v;
+      }
+    }
   }
-  const states: StateResult[] = idx.states.map((st) => ({ code: st.code, name: STATE_BY_CODE[st.code].name, zone: STATE_BY_CODE[st.code].zone, lgas: st.lgas, wards: st.wards, ...finish(byState.get(st.code)!) }));
+  const topOf = (m: Record<string, number>): string | null => {
+    let best: string | null = null;
+    let bestV = 0;
+    for (const [p, v] of Object.entries(m)) if (v > bestV) { bestV = v; best = p; }
+    return best;
+  };
+  const govStatesSet = new Set(Object.keys(CANDIDATES.governorship));
+  const states: StateResult[] = idx.states.map((st) => {
+    const fin = finish(byState.get(st.code)!);
+    const pendingLeader = fin.leader ? null : topOf(pendingVotesByState.get(st.code) ?? {});
+    return {
+      code: st.code,
+      name: STATE_BY_CODE[st.code].name,
+      zone: STATE_BY_CODE[st.code].zone,
+      lgas: st.lgas,
+      wards: st.wards,
+      ...fin,
+      pendingLeader,
+      govOffCycle: tier === "governorship" ? !govStatesSet.has(st.code) : undefined,
+    };
+  });
+
+  // Compute seat/state scoreboard summary for Senate, House of Reps, and Governorship
+  let seats: SeatsSummary | null = null;
+  if (tier === "senate" || tier === "reps") {
+    const counts = new Map<string, { won: number; leading: number }>();
+    let called = 0, leadingTotal = 0;
+    for (const rv of raceVotes.values()) {
+      const w = rv.verifiedCount > 0 ? topOf(rv.verified) : null;
+      if (w) {
+        called += 1;
+        const e = counts.get(w) ?? { won: 0, leading: 0 };
+        e.won += 1;
+        counts.set(w, e);
+      } else if (rv.pendingCount > 0) {
+        const l = topOf(rv.pending);
+        if (l) {
+          leadingTotal += 1;
+          const e = counts.get(l) ?? { won: 0, leading: 0 };
+          e.leading += 1;
+          counts.set(l, e);
+        }
+      }
+    }
+    const byParty: PartySeatCount[] = [...counts.entries()]
+      .map(([party, c]) => ({ party, ...c }))
+      .sort((a, b) => b.won - a.won || b.leading - a.leading);
+    seats = {
+      totalSeats: tier === "senate" ? 109 : 360,
+      threshold: tier === "senate" ? 55 : 181,
+      called,
+      leadingTotal,
+      unitLabel: "seats",
+      byParty,
+    };
+  } else if (tier === "governorship") {
+    const counts = new Map<string, { won: number; leading: number }>();
+    let called = 0, leadingTotal = 0;
+    const offCycleStates: string[] = [];
+    for (const st of states) {
+      if (st.govOffCycle) { offCycleStates.push(st.code); continue; }
+      if (st.verified > 0 && st.leader) {
+        called += 1;
+        const e = counts.get(st.leader) ?? { won: 0, leading: 0 };
+        e.won += 1;
+        counts.set(st.leader, e);
+      } else if (st.pending > 0 && st.pendingLeader) {
+        leadingTotal += 1;
+        const e = counts.get(st.pendingLeader) ?? { won: 0, leading: 0 };
+        e.leading += 1;
+        counts.set(st.pendingLeader, e);
+      }
+    }
+    const byParty: PartySeatCount[] = [...counts.entries()]
+      .map(([party, c]) => ({ party, ...c }))
+      .sort((a, b) => b.won - a.won || b.leading - a.leading);
+    seats = {
+      totalSeats: govStatesSet.size,
+      threshold: null,
+      called,
+      leadingTotal,
+      unitLabel: "states",
+      offCycleStates,
+      byParty,
+    };
+  }
 
   let selectedState: ResultsPayload["selectedState"] = null;
   const lgaVotes: { code: string; name: string; votes: Record<string, number> }[] = [];
@@ -288,6 +417,7 @@ export async function getResults(tier: TierId, stateCode?: string | null, consti
     updatedAt: s.updatedAt,
     rules: RULES,
     survey: getSurveySummary(tier),
+    seats,
   };
 }
 
@@ -696,3 +826,151 @@ export async function witnessCount(tier: TierId, stateCode?: string | null) {
   return n;
 }
 
+
+
+// ---------- Public Live Evidence Feed ----------
+export type EvidenceKind = "all" | "video" | "photo" | "disputed";
+
+export interface EvidenceFeedItem {
+  id: string;
+  puCode: string;
+  puName: string;
+  ward: string;
+  lga: string;
+  lgaCode: string;
+  stateCode: string;
+  stateName: string;
+  tier: TierId;
+  race: string;
+  createdAt: number;
+  citizenTag: string;
+  hasVideo: boolean;
+  hasPhoto: boolean;
+  videoSeconds: number | null;
+  photoThumb: string | null;
+  videoThumb: string | null;
+  photoUrl: string | null;
+  videoUrl: string | null;
+  gpsMatch: boolean;
+  gpsDistanceKm: number | null;
+  telegramVerified: boolean;
+  weight: number;
+  consensusStatus: ConsensusStatus;
+  matchingEvidence: number;
+  totalSubmissions: number;
+  ocrMismatch: boolean;
+  ocrMismatches: { party: string; submitted: number; ocr: number }[];
+  topVotes: { party: string; votes: number }[];
+  totalValid: number;
+}
+
+export interface EvidenceFeedPayload {
+  items: EvidenceFeedItem[];
+  counts: { total: number; video: number; photo: number; disputed: number };
+  hasMore: boolean;
+  nextBefore: number | null;
+  updatedAt: number;
+}
+
+function anonymizeCitizen(userId: string): string {
+  const h = createHash("sha256").update("werev-citizen-v1:" + userId).digest("hex").slice(0, 6);
+  return "Citizen #" + h;
+}
+
+export async function getEvidenceFeed(opts: {
+  limit?: number;
+  before?: number | null;
+  state?: string | null;
+  lga?: string | null;
+  tier?: TierId | null;
+  kind?: EvidenceKind;
+}): Promise<EvidenceFeedPayload> {
+  await sync();
+  const s = getStore();
+  const limit = Math.max(1, Math.min(60, Math.floor(opts.limit ?? 24)));
+  const stateFilter = opts.state ? opts.state.toUpperCase() : null;
+  const lgaFilter = opts.lga ? opts.lga.trim().toLowerCase() : null;
+  const tierFilter = opts.tier ?? null;
+  const kind: EvidenceKind = opts.kind ?? "all";
+  const before = opts.before && Number.isFinite(opts.before) ? opts.before : null;
+
+  const counts = { total: 0, video: 0, photo: 0, disputed: 0 };
+  const candidates: { sub: Submission; c: Consensus }[] = [];
+
+  for (const [k, list] of s.subs) {
+    const [pu, t] = k.split("::");
+    if (tierFilter && t !== tierFilter) continue;
+    if (stateFilter && puState(pu) !== stateFilter) continue;
+    const c = consensusFor(pu, t as TierId);
+    for (const sub of list) {
+      if (!sub.hasVideo && !sub.hasPhoto) continue;
+      counts.total += 1;
+      if (sub.hasVideo) counts.video += 1;
+      if (sub.hasPhoto) counts.photo += 1;
+      if (c.status === "disputed") counts.disputed += 1;
+      if (kind === "video" && !sub.hasVideo) continue;
+      if (kind === "photo" && !sub.hasPhoto) continue;
+      if (kind === "disputed" && c.status !== "disputed") continue;
+      if (before !== null && sub.createdAt >= before) continue;
+      candidates.push({ sub, c });
+    }
+  }
+
+  candidates.sort((a, b) => b.sub.createdAt - a.sub.createdAt);
+
+  const items: EvidenceFeedItem[] = [];
+  let scanned = 0;
+  let hasMore = false;
+
+  for (const { sub, c } of candidates) {
+    const pu = await resolvePU(sub.puId);
+    if (!pu) continue;
+    if (lgaFilter && !pu.lga.name.toLowerCase().includes(lgaFilter) && pu.lga.code !== lgaFilter) continue;
+    if (items.length >= limit) {
+      hasMore = true;
+      break;
+    }
+    scanned += 1;
+    const topVotes = Object.entries(sub.votes)
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([party, votes]) => ({ party, votes }));
+    items.push({
+      id: sub.id,
+      puCode: sub.puId,
+      puName: pu.name,
+      ward: pu.ward.name,
+      lga: pu.lga.name,
+      lgaCode: pu.lga.code,
+      stateCode: pu.stateCode,
+      stateName: pu.stateName,
+      tier: sub.tier,
+      race: sub.race,
+      createdAt: sub.createdAt,
+      citizenTag: anonymizeCitizen(sub.userId),
+      hasVideo: sub.hasVideo,
+      hasPhoto: sub.hasPhoto,
+      videoSeconds: sub.videoSeconds ?? null,
+      photoThumb: sub.photoThumb ?? null,
+      videoThumb: sub.videoThumb ?? null,
+      photoUrl: sub.photoUrl ?? null,
+      videoUrl: sub.videoUrl ?? null,
+      gpsMatch: sub.gpsMatch,
+      gpsDistanceKm: sub.gpsDistanceKm ?? null,
+      telegramVerified: sub.telegramVerified,
+      weight: sub.weight,
+      consensusStatus: c.status,
+      matchingEvidence: c.matchingEvidence,
+      totalSubmissions: c.totalSubmissions,
+      ocrMismatch: !!sub.ocrMismatch,
+      ocrMismatches: sub.ocrMismatches ?? [],
+      topVotes,
+      totalValid: sub.valid,
+    });
+  }
+
+  void scanned;
+  const nextBefore = hasMore && items.length > 0 ? items[items.length - 1].createdAt : null;
+  return { items, counts, hasMore, nextBefore, updatedAt: s.updatedAt };
+}

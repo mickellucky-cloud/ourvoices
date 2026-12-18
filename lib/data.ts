@@ -96,13 +96,44 @@ export interface Party {
   color: string;
 }
 
-const CHART_COLORS = [
-  "#10b981", "#38bdf8", "#f59e0b", "#f43f5e", "#a78bfa", "#22d3ee", "#84cc16", "#fb7185", "#eab308", "#60a5fa", "#c084fc",
-  "#2dd4bf", "#f97316", "#4ade80", "#e879f9", "#facc15", "#93c5fd", "#fca5a5", "#5eead4", "#fdba74", "#a3e635", "#d8b4fe",
+/**
+ * Broadcast chart colour per INEC-registered party (for high-contrast visualisations on dark surfaces).
+ * Derived from each party's primary visual identity while keeping major contenders distinct.
+ */
+export const PARTY_COLORS: Record<string, string> = {
+  APC: "#0ea5e9",  // Sky blue (All Progressives Congress)
+  PDP: "#ef4444",  // Broadcast red (Peoples Democratic Party)
+  NDC: "#10b981",  // Emerald green (Nigeria Democratic Congress)
+  ADC: "#f59e0b",  // Amber gold (African Democratic Congress)
+  LP: "#22c55e",   // Bright green (Labour Party)
+  NNPP: "#3b82f6", // Royal blue (New Nigeria Peoples Party)
+  APGA: "#84cc16", // Lime green (All Progressives Grand Alliance)
+  SDP: "#f97316",  // Orange (Social Democratic Party)
+  APM: "#a855f7",  // Violet (Allied Peoples Movement)
+  AAC: "#f43f5e",  // Crimson rose (African Action Congress)
+  YPP: "#06b6d4",  // Cyan (Young Progressives Party)
+  PRP: "#ec4899",  // Magenta (Peoples Redemption Party)
+  ZLP: "#eab308",  // Yellow (Zenith Labour Party)
+  ADP: "#6366f1",  // Indigo (Action Democratic Party)
+  AA: "#14b8a6",   // Teal (Action Alliance)
+  APP: "#fb7185",  // Coral (Action Peoples Party)
+  BP: "#8b5cf6",   // Purple (Boot Party)
+  DLA: "#38bdf8",  // Light sky (Democratic Leadership Alliance)
+  NDP: "#2dd4bf",  // Turquoise (National Democratic Party)
+  NRM: "#c084fc",  // Lavender (National Rescue Movement)
+  YP: "#fbbf24",   // Gold (Youth Party)
+  A: "#94a3b8",    // Slate (Accord)
+};
+
+const FALLBACK_COLORS = [
+  "#10b981", "#38bdf8", "#f59e0b", "#f43f5e", "#a78bfa", "#22d3ee", "#84cc16", "#fb7185",
 ];
 
 export const PARTIES_SOURCE = { url: partiesFile.source, retrievedAt: partiesFile.retrievedAt };
-export const PARTIES: Party[] = partiesFile.parties.map((p, i) => ({ ...p, color: CHART_COLORS[i % CHART_COLORS.length] }));
+export const PARTIES: Party[] = partiesFile.parties.map((p, i) => ({
+  ...p,
+  color: PARTY_COLORS[p.acronym] ?? FALLBACK_COLORS[i % FALLBACK_COLORS.length],
+}));
 export const PARTY_IDS = PARTIES.map((p) => p.acronym);
 export const PARTY_BY_ID: Record<string, Party> = Object.fromEntries(PARTIES.map((p) => [p.acronym, p]));
 
