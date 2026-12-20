@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   Activity,
   AlertTriangle,
@@ -39,6 +40,17 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type AdminTab = "overview" | "queue" | "duplicates" | "anomalies" | "reporters";
+type QueueFilter = "all" | "open" | "hidden" | "resolved";
+type RowActionKind = "hide" | "restore" | "resolve" | "reopen" | "delete";
+
+const QUEUE_SPRING = { type: "spring" as const, bounce: 0, duration: 0.34 };
+const EXIT_SLIDE_X: Record<RowActionKind, number> = {
+  hide: -44,
+  restore: 36,
+  resolve: 44,
+  reopen: -32,
+  delete: -64,
+};
 
 const SEV_BADGE: Record<FraudSeverity, string> = {
   high: "bg-destructive/20 text-rose-200 border border-destructive/45",
@@ -87,10 +99,22 @@ export default function AdminPage() {
   } = useLiveData();
 
   const [tab, setTab] = useState<AdminTab>("overview");
+  const [queueFilter, setQueueFilter] = useState<QueueFilter>("all");
   const [filterText, setFilterText] = useState("");
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<StoredSubmission | null>(null);
+  const [pendingActionById, setPendingActionById] = useState<Record<string, RowActionKind>>({});
+  const [settlingActionById, setSettlingActionById] = useState<Record<string, { kind: RowActionKind; seq: number }>>({});
+  const lastActionByIdRef = useRef<Record<string, RowActionKind>>({});
+  const settleTimerRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  useEffect(() => {
+    const timers = settleTimerRef.current;
+    return () => {
+      Object.values(timers).forEach(clearTimeout);
+    };
+  }, []);
 
   const fraud = useMemo(() => analyzeFraud(allSubmissions), [allSubmissions]);
 
@@ -102,38 +126,110 @@ export default function AdminPage() {
     () => allSubmissions.filter((s) => s.resolvedStatus === "resolved_verified").length,
     [allSubmissions],
   );
+  const openCount = useMemo(
+    () => allSubmissions.filter((s) => s.publicVisibility !== false && (s.resolvedStatus ?? "open") === "open").length,
+    [allSubmissions],
+  );
 
   const q = filterText.trim().toLowerCase();
   const filteredSubs = useMemo(
     () =>
-      allSubmissions.filter(
-        (s) =>
-          !q ||
-          (s.puId + " " + s.puName + " " + s.stateName + " " + s.citizenTag + " " + s.id)
-            .toLowerCase()
-            .includes(q),
-      ),
-    [allSubmissions, q],
+      allSubmissions.filter((s) => {
+        const isHidden = s.publicVisibility === false;
+        const status = s.resolvedStatus ?? "open";
+        if (queueFilter === "hidden" && !isHidden) return false;
+        if (queueFilter === "resolved" && (isHidden || status !== "resolved_verified")) return false;
+        if (queueFilter === "open" && (isHidden || status !== "open")) return false;
+        if (!q) return true;
+        return (s.puId + " " + s.puName + " " + s.stateName + " " + s.citizenTag + " " + s.id)
+          .toLowerCase()
+          .includes(q);
+      }),
+    [allSubmissions, q, queueFilter],
   );
 
   const canModerate = demoMode || isAdmin;
 
-  const runModeration = async (s: StoredSubmission, patch: Parameters<typeof moderateSubmission>[1], okMsg: string) => {
+  const scheduleSettleFeedback = (id: string, kind: RowActionKind) => {
+    lastActionByIdRef.current[id] = kind;
+    setSettlingActionById((prev) => ({
+      ...prev,
+      [id]: { kind, seq: (prev[id]?.seq ?? 0) + 1 },
+    }));
+    const existing = settleTimerRef.current[id];
+    if (existing) clearTimeout(existing);
+    settleTimerRef.current[id] = setTimeout(() => {
+      setSettlingActionById((prev) => {
+        if (!prev[id]) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }, 360);
+  };
+
+  const waitBriefFrame = () =>
+    new Promise<void>((resolve) => setTimeout(resolve, 180));
+
+  const runModeration = async (
+    s: StoredSubmission,
+    patch: Parameters<typeof moderateSubmission>[1],
+    okMsg: string,
+    actionKind?: RowActionKind,
+  ) => {
     setBusyId(s.id);
+    if (actionKind) {
+      lastActionByIdRef.current[s.id] = actionKind;
+      setPendingActionById((prev) => ({ ...prev, [s.id]: actionKind }));
+    }
+    const willLeaveFilteredView =
+      !!actionKind &&
+      queueFilter !== "all" &&
+      ((queueFilter === "open" && (actionKind === "hide" || actionKind === "resolve")) ||
+        (queueFilter === "hidden" && actionKind === "restore") ||
+        (queueFilter === "resolved" && (actionKind === "reopen" || actionKind === "hide")));
+
+    if (actionKind && !willLeaveFilteredView) {
+      // Let the slide/fade-dip begin seamlessly right on click
+      scheduleSettleFeedback(s.id, actionKind);
+      await waitBriefFrame();
+    }
+
     const res = await moderateSubmission(s.id, patch);
     setBusyId(null);
+    setPendingActionById((prev) => {
+      if (!prev[s.id]) return prev;
+      const next = { ...prev };
+      delete next[s.id];
+      return next;
+    });
     if (res.ok) {
       toast.success(demoMode ? `[Demo Sandbox] ${okMsg}` : okMsg);
     } else {
+      setSettlingActionById((prev) => {
+        if (!prev[s.id]) return prev;
+        const next = { ...prev };
+        delete next[s.id];
+        return next;
+      });
       toast.error(res.error);
     }
   };
 
   const runDelete = async (id: string) => {
     setBusyId(id);
+    lastActionByIdRef.current[id] = "delete";
+    setPendingActionById((prev) => ({ ...prev, [id]: "delete" }));
+    setDeleteTarget(null);
+    await waitBriefFrame();
     const res = await deleteSubmission(id);
     setBusyId(null);
-    setDeleteTarget(null);
+    setPendingActionById((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
     if (res.ok) {
       toast.success(demoMode ? "[Demo Sandbox] Report removed from local preview." : "Report permanently deleted from Firestore.");
     } else {
@@ -142,6 +238,7 @@ export default function AdminPage() {
   };
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen bg-background text-foreground">
       <NewsroomHeader active="admin" showSearch={false} />
 
@@ -561,129 +658,189 @@ export default function AdminPage() {
         {tab === "queue" && (
           <section className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <Input
-                value={filterText}
-                onChange={(e) => setFilterText(e.target.value)}
-                placeholder="Filter by PU code, name, state, reporter, or ID..."
-                className="max-w-md"
-              />
+              <div className="flex flex-1 flex-wrap items-center gap-2">
+                <Input
+                  value={filterText}
+                  onChange={(e) => setFilterText(e.target.value)}
+                  placeholder="Filter by PU code, name, state, reporter, or ID..."
+                  className="max-w-md"
+                />
+                <div className="inline-flex items-center rounded-md border border-border bg-card p-0.5 text-[11.5px]">
+                  {(
+                    [
+                      ["all", "All", allSubmissions.length],
+                      ["open", "Open", openCount],
+                      ["hidden", "Hidden", hiddenCount],
+                      ["resolved", "Resolved", resolvedCount],
+                    ] as const
+                  ).map(([id, label, count]) => {
+                    const activeFilter = queueFilter === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setQueueFilter(id)}
+                        className={cn(
+                          "inline-flex cursor-pointer items-center gap-1 rounded-sm px-2.5 py-1 font-semibold transition-colors",
+                          activeFilter
+                            ? "bg-muted text-foreground"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        <span>{label}</span>
+                        <span className="font-mono text-[10.5px] tabular-nums opacity-80">{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <span className="font-mono text-[12px] tabular-nums text-muted-foreground">
                 Showing {filteredSubs.length} of {allSubmissions.length}
               </span>
             </div>
 
             {filteredSubs.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border bg-card/50 p-10 text-center text-[13px] text-muted-foreground">
+              <motion.div
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={QUEUE_SPRING}
+                className="rounded-lg border border-dashed border-border bg-card/50 p-10 text-center text-[13px] text-muted-foreground"
+              >
                 No submissions match this filter.
-              </div>
+              </motion.div>
             ) : (
-              <div className="space-y-3">
-                {filteredSubs.map((s) => {
-                  const isHidden = s.publicVisibility === false;
-                  const status = s.resolvedStatus ?? "open";
-                  const noteVal = noteDrafts[s.id] ?? s.adminNote ?? "";
-                  const busy = busyId === s.id;
+              <div className="relative flex flex-col gap-3 overflow-x-clip">
+                <AnimatePresence initial={false} mode="popLayout">
+                  {filteredSubs.map((s) => {
+                    const isHidden = s.publicVisibility === false;
+                    const status = s.resolvedStatus ?? "open";
+                    const noteVal = noteDrafts[s.id] ?? s.adminNote ?? "";
+                    const busy = busyId === s.id;
+                    const pendingKind = pendingActionById[s.id];
+                    const settling = settlingActionById[s.id];
+                    const exitKind: RowActionKind = lastActionByIdRef.current[s.id] ?? "delete";
+                    const isPendingSlide = pendingKind === "delete";
+                    const settleX = settling ? (EXIT_SLIDE_X[settling.kind] > 0 ? 18 : -18) : 0;
 
-                  return (
-                    <article
-                      key={s.id}
-                      className={cn(
-                        "rounded-lg border bg-card p-4 transition-colors",
-                        isHidden
-                          ? "border-destructive/40"
-                          : status === "resolved_verified"
-                            ? "border-verified/35"
-                            : "border-border",
-                      )}
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
-                            <Badge variant={isHidden ? "destructive" : "verified"}>
-                              {isHidden ? "Hidden Spam" : "Public"}
-                            </Badge>
-                            <span className="uppercase tracking-wider text-muted-foreground">
-                              {status.replace(/_/g, " ")}
-                            </span>
-                            {s.ocrMismatch && <Badge variant="pending">OCR ≠</Badge>}
-                          </div>
-                          <h3 className="mt-1.5 text-[14.5px] font-bold text-foreground">{s.puName}</h3>
-                          <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                            {s.puId} · {s.stateName} · {s.citizenTag} · {fmtTime(s.createdAt)} · Valid {fmt(s.valid)} / Accred {fmt(s.accredited)}
-                          </p>
-                          {s.photoHash && (
-                            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                              SHA-256: {s.photoHash.slice(0, 28)}…
+                    return (
+                      <motion.article
+                        key={s.id}
+                        layout="position"
+                        initial={{ opacity: 0, y: 8, scale: 0.99 }}
+                        animate={{
+                          opacity: isPendingSlide ? 0.3 : settling ? 0.35 : 1,
+                          x: isPendingSlide ? -32 : settleX,
+                          scale: isPendingSlide ? 0.98 : settling ? 0.992 : 1,
+                          y: 0,
+                        }}
+                        exit={{
+                          opacity: 0,
+                          x: EXIT_SLIDE_X[exitKind],
+                          scale: 0.97,
+                          transition: { duration: 0.24, ease: [0.32, 0.72, 0, 1] },
+                        }}
+                        transition={QUEUE_SPRING}
+                        className={cn(
+                          "rounded-lg border bg-card p-4 transition-colors will-change-transform",
+                          isHidden || pendingKind === "hide" || settling?.kind === "hide"
+                            ? "border-destructive/45 bg-destructive/[0.03]"
+                            : status === "resolved_verified" || pendingKind === "resolve" || settling?.kind === "resolve"
+                              ? "border-verified/40 bg-verified/[0.03]"
+                              : "border-border",
+                          pendingKind === "delete" && "border-destructive/55 bg-destructive/[0.06]",
+                        )}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
+                              <Badge variant={isHidden ? "destructive" : "verified"}>
+                                {isHidden ? "Hidden Spam" : "Public"}
+                              </Badge>
+                              <span className="uppercase tracking-wider text-muted-foreground">
+                                {status.replace(/_/g, " ")}
+                              </span>
+                              {s.ocrMismatch && <Badge variant="pending">OCR ≠</Badge>}
+                            </div>
+                            <h3 className="mt-1.5 text-[14.5px] font-bold text-foreground">{s.puName}</h3>
+                            <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                              {s.puId} · {s.stateName} · {s.citizenTag} · {fmtTime(s.createdAt)} · Valid {fmt(s.valid)} / Accred {fmt(s.accredited)}
                             </p>
-                          )}
+                            {s.photoHash && (
+                              <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                                SHA-256: {s.photoHash.slice(0, 28)}…
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              disabled={!canModerate || busy}
+                              onClick={() =>
+                                void runModeration(
+                                  s,
+                                  { publicVisibility: isHidden, resolvedStatus: isHidden ? "open" : "dismissed_spam" },
+                                  isHidden ? `Restored ${s.id} to public view.` : `Hidden ${s.id} from public dashboards.`,
+                                  isHidden ? "restore" : "hide",
+                                )
+                              }
+                            >
+                              {isHidden ? <Eye className="h-3.5 w-3.5 text-verified" /> : <EyeOff className="h-3.5 w-3.5 text-warning" />}
+                              {isHidden ? "Restore" : "Hide Spam"}
+                            </Button>
+
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              disabled={!canModerate || busy}
+                              onClick={() =>
+                                void runModeration(
+                                  s,
+                                  { resolvedStatus: status === "resolved_verified" ? "open" : "resolved_verified", publicVisibility: true },
+                                  status === "resolved_verified" ? `Reopened ${s.id}.` : `Marked ${s.id} resolved & verified.`,
+                                  status === "resolved_verified" ? "reopen" : "resolve",
+                                )
+                              }
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 text-verified" />
+                              {status === "resolved_verified" ? "Reopen" : "Resolve"}
+                            </Button>
+
+                            <Button
+                              variant="destructive"
+                              size="xs"
+                              disabled={!canModerate || busy}
+                              onClick={() => setDeleteTarget(s)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Delete
+                            </Button>
+                          </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          <Input
+                            value={noteVal}
+                            onChange={(e) => setNoteDrafts((prev) => ({ ...prev, [s.id]: e.target.value }))}
+                            placeholder="Optional moderator note (max 280 chars)..."
+                            maxLength={280}
+                            disabled={!canModerate}
+                            className="h-8 min-w-[220px] flex-1 text-[12px]"
+                          />
                           <Button
-                            variant="outline"
+                            variant="secondary"
                             size="xs"
                             disabled={!canModerate || busy}
-                            onClick={() =>
-                              void runModeration(
-                                s,
-                                { publicVisibility: isHidden, resolvedStatus: isHidden ? "open" : "dismissed_spam" },
-                                isHidden ? `Restored ${s.id} to public view.` : `Hidden ${s.id} from public dashboards.`,
-                              )
-                            }
+                            onClick={() => void runModeration(s, { adminNote: noteVal.trim() || null }, `Saved moderator note on ${s.id}.`)}
                           >
-                            {isHidden ? <Eye className="h-3.5 w-3.5 text-verified" /> : <EyeOff className="h-3.5 w-3.5 text-warning" />}
-                            {isHidden ? "Restore" : "Hide Spam"}
-                          </Button>
-
-                          <Button
-                            variant="outline"
-                            size="xs"
-                            disabled={!canModerate || busy}
-                            onClick={() =>
-                              void runModeration(
-                                s,
-                                { resolvedStatus: status === "resolved_verified" ? "open" : "resolved_verified", publicVisibility: true },
-                                status === "resolved_verified" ? `Reopened ${s.id}.` : `Marked ${s.id} resolved & verified.`,
-                              )
-                            }
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5 text-verified" />
-                            {status === "resolved_verified" ? "Reopen" : "Resolve"}
-                          </Button>
-
-                          <Button
-                            variant="destructive"
-                            size="xs"
-                            disabled={!canModerate || busy}
-                            onClick={() => setDeleteTarget(s)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Delete
+                            Save Note
                           </Button>
                         </div>
-                      </div>
-
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <Input
-                          value={noteVal}
-                          onChange={(e) => setNoteDrafts((prev) => ({ ...prev, [s.id]: e.target.value }))}
-                          placeholder="Optional moderator note (max 280 chars)..."
-                          maxLength={280}
-                          disabled={!canModerate}
-                          className="h-8 min-w-[220px] flex-1 text-[12px]"
-                        />
-                        <Button
-                          variant="secondary"
-                          size="xs"
-                          disabled={!canModerate || busy}
-                          onClick={() => void runModeration(s, { adminNote: noteVal.trim() || null }, `Saved moderator note on ${s.id}.`)}
-                        >
-                          Save Note
-                        </Button>
-                      </div>
-                    </article>
-                  );
-                })}
+                      </motion.article>
+                    );
+                  })}
+                </AnimatePresence>
               </div>
             )}
           </section>
@@ -717,5 +874,6 @@ export default function AdminPage() {
         </DialogContent>
       </Dialog>
     </div>
+    </MotionConfig>
   );
 }

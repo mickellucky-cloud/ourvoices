@@ -90,10 +90,13 @@ function applySurvey(sv: SurveyResponse) {
   s.surveys.push(sv);
 }
 
-/** Pulls rows other serverless instances wrote since the last sync. No-op without a database. */
+/** Pulls rows other serverless instances wrote since the last sync. No-op unless Postgres is explicitly enabled. */
 async function sync(force = false) {
-  if (!hasDb()) return;
   const s = getStore();
+  if (!hasDb()) {
+    s.dbError = null;
+    return;
+  }
   if (!force && Date.now() - s.syncedAt < 2500) return;
   try {
     const p = await db();
@@ -118,11 +121,14 @@ async function sync(force = false) {
 export async function storageStatus() {
   const s = getStore();
   if (hasDb()) await sync(true);
+  else s.dbError = null;
   return {
+    primaryStore: "firestore" as const,
     storage: hasDb() ? ("postgres" as const) : ("memory" as const),
+    postgresEnabled: hasDb(),
     blob: hasBlob() ? ("vercel-blob" as const) : ("inline" as const),
     databaseOk: hasDb() ? s.dbError == null : null,
-    databaseError: s.dbError,
+    databaseError: hasDb() ? s.dbError : null,
     submissions: s.liveSubmissions,
     pulses: s.pulses.length,
     surveys: s.surveys.length,

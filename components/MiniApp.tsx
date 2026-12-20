@@ -36,9 +36,7 @@ import {
   PULSE_BY_ID,
   PULSE_TAGS,
   emptyPulseCounts,
-  type PulseCounts,
   type PulseLogItem,
-  type PulsePayload,
   type PulseTag,
 } from "@/lib/pulse";
 import type { WitnessItem } from "@/lib/store";
@@ -397,7 +395,7 @@ function PickerSheet({
 }
 
 export default function MiniApp() {
-  const { user, signIn, submitToCloud, pulseToCloud, offlineQueue, isOnline, syncingQueue, flushOfflineQueue, submissions } =
+  const { user, signIn, submitToCloud, pulseToCloud, offlineQueue, isOnline, syncingQueue, flushOfflineQueue, submissions, pulses } =
     useLiveData();
   const [tg, setTg] = useState<TgWebApp | null>(null);
   const [queuedNotice, setQueuedNotice] = useState(false);
@@ -444,8 +442,7 @@ export default function MiniApp() {
   const [ocr, setOcr] = useState<OcrScanState | null>(null);
   const [pulseNote, setPulseNote] = useState("");
   const [pulseMsg, setPulseMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [puPulse, setPuPulse] = useState<PulseCounts>(emptyPulseCounts());
-  const [pulseFeed, setPulseFeed] = useState<PulseLogItem[]>([]);
+  const [localPulses, setLocalPulses] = useState<PulseLogItem[]>([]);
   const [flash, setFlash] = useState<PulseTag | null>(null);
   const [sheet, setSheet] = useState<SheetKind | null>(null);
 
@@ -561,19 +558,35 @@ export default function MiniApp() {
 
   useEffect(() => {
     setPulseMsg(null);
-    if (!puCode) {
-      setPuPulse(emptyPulseCounts());
-      setPulseFeed([]);
-      return;
-    }
-    fetch("/api/pulse?pu=" + encodeURIComponent(puCode), { cache: "no-store" })
-      .then((r) => r.json())
-      .then((j: PulsePayload) => {
-        setPuPulse(j.scope.counts);
-        setPulseFeed((j.recent ?? []).filter((x) => x.puCode === puCode).slice(0, 5));
-      })
-      .catch(() => {});
   }, [puCode]);
+
+  const { puPulse, pulseFeed } = useMemo(() => {
+    const counts = emptyPulseCounts();
+    if (!puCode) return { puPulse: counts, pulseFeed: [] as PulseLogItem[] };
+    const byId = new Map<string, PulseLogItem>();
+    for (const p of pulses) {
+      if (p.puCode !== puCode) continue;
+      byId.set(p.id, {
+        id: p.id,
+        tag: p.tag,
+        puCode: p.puCode,
+        puName: p.puName,
+        stateCode: p.stateCode,
+        lga: p.lga,
+        note: p.note,
+        telegramVerified: p.telegramVerified,
+        gpsMatch: p.gpsMatch,
+        createdAt: p.createdAt,
+      });
+    }
+    for (const p of localPulses) {
+      if (p.puCode !== puCode || byId.has(p.id)) continue;
+      byId.set(p.id, p);
+    }
+    const items = [...byId.values()].sort((a, b) => b.createdAt - a.createdAt);
+    for (const item of items) counts[item.tag] = (counts[item.tag] ?? 0) + 1;
+    return { puPulse: counts, pulseFeed: items.slice(0, 5) };
+  }, [puCode, pulses, localPulses]);
 
   useEffect(() => {
     setRace(null);
@@ -894,24 +907,21 @@ export default function MiniApp() {
         gpsMatch,
       });
       if (!cloudRes.ok) throw new Error(cloudRes.error || "Could not log pulse");
-      setPuPulse((c) => ({ ...c, [tag]: c[tag] + 1 }));
-      setPulseFeed((f) =>
-        [
-          {
-            id: cloudRes.id,
-            tag,
-            puCode: pu.code,
-            puName: pu.name,
-            stateCode: st.code,
-            lga: lga?.name ?? "",
-            note: pulseNote.trim() || null,
-            telegramVerified: !!user,
-            gpsMatch,
-            createdAt: Date.now(),
-          },
-          ...f,
-        ].slice(0, 5),
-      );
+      setLocalPulses((prev) => [
+        {
+          id: cloudRes.id,
+          tag,
+          puCode: pu.code,
+          puName: pu.name,
+          stateCode: st.code,
+          lga: lga?.name ?? "",
+          note: pulseNote.trim() || null,
+          telegramVerified: !!user,
+          gpsMatch,
+          createdAt: Date.now(),
+        },
+        ...prev.filter((x) => x.id !== cloudRes.id),
+      ]);
       setPulseMsg({
         ok: true,
         text: cloudRes.queued
