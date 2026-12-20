@@ -208,7 +208,7 @@ export default function NigeriaMap({
                     fill = pz.incidents > 0 ? "#f43f5e" : pz.alerts > 0 ? "#f59e0b" : "#38bdf8";
                     op = 0.45 + Math.min(1, pz.total / 25) * 0.48;
                   }
-                } else if (tier === "governorship" && r?.govOffCycle) {
+                } else if ((tier === "governorship" || tier === "assembly") && r?.govOffCycle) {
                   fill = "url(#offCycleHatch)";
                   op = hov ? 0.95 : 0.78;
                 } else if (r && r.verified > 0 && r.leader && PARTY_BY_ID[r.leader]) {
@@ -411,13 +411,13 @@ export default function NigeriaMap({
               <span className="h-2.5 w-4 rounded-sm border border-slate-600/60 bg-[#1a2436]" />
               <span>No results yet</span>
             </span>
-            {tier === "governorship" && (
+            {(tier === "governorship" || tier === "assembly") && (
               <span className="inline-flex items-center gap-1.5">
                 <span
                   className="h-2.5 w-4 rounded-sm border border-slate-700"
                   style={{ backgroundImage: "repeating-linear-gradient(-45deg, rgba(51,65,85,0.45) 0 2px, #121824 2px 5px)" }}
                 />
-                <span>Off-cycle</span>
+                <span>{tier === "assembly" ? "No Assembly (FCT)" : "Off-cycle"}</span>
               </span>
             )}
           </div>

@@ -42,7 +42,7 @@ export default async function SharePage(p: P) {
     <div className="mx-auto min-h-screen max-w-3xl px-4 pb-16 pt-5">
       <header className="flex items-center justify-between rounded-full glass-strong py-2 pl-2.5 pr-2">
         <Link href="/" className="flex items-center gap-2.5"><Emblem size={32} /><span className="display text-[16px] text-white">weRev</span></Link>
-        <a href="https://t.me/Ourvotesmustcount_bot" target="_blank" rel="noreferrer" className="cta press rounded-full px-4 py-2 text-[12.5px] font-semibold">Report with @Ourvotesmustcount_bot</a>
+        <Link href={s.scope === "pu" ? "/miniapp?pu=" + encodeURIComponent(s.id) : "/miniapp"} className="cta press rounded-full px-4 py-2 text-[12.5px] font-semibold">Report from your polling unit</Link>
       </header>
       <main className="mt-5 space-y-4">
         <div className="px-1">

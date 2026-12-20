@@ -1,26 +1,29 @@
 "use client";
 
 import { useState } from "react";
+import { BookOpen, ChevronDown, ChevronUp, Search } from "lucide-react";
 import { PARTIES, PARTY_BY_ID, titleCase, type TierId } from "@/lib/data";
-import type { InecCandidate, Race } from "@/lib/candidates";
+import { buildCandidateBio, type InecCandidate, type Race } from "@/lib/candidates";
 import type { Tally } from "@/lib/store";
+import { cn } from "@/lib/utils";
+import { CandidateAvatar } from "./CandidateAvatar";
+import type { CandidateModalPayload } from "./CandidateProfileModal";
 import { rankCandidates } from "./HeroScoreboard";
-import { CandidateAvatar, PartyLogo, fmt } from "./ui";
-
-function compactCount(n: number): string {
-  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1).replace(/\.0$/, "") + "M";
-  if (n >= 10_000) return (n / 1_000).toFixed(1).replace(/\.0$/, "") + "K";
-  return n.toLocaleString("en-NG");
-}
+import { PartyLogo, fmt } from "./ui";
+import { Input } from "./ui/input";
 
 export default function CandidateBars({
   race,
   tally,
   tier,
+  stateName,
+  onSelectCandidate,
 }: {
   race: Race;
   tally: Tally;
   tier: TierId;
+  stateName?: string | null;
+  onSelectCandidate?: (payload: CandidateModalPayload) => void;
 }) {
   const [selectedParty, setSelectedParty] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -29,27 +32,26 @@ export default function CandidateBars({
   const hasCandidates = race.status === "published" && race.candidates.length > 0;
   const rankedCandidates = hasCandidates ? rankCandidates(race.candidates, tally) : [];
 
-  const barItems = hasCandidates
-    ? rankedCandidates.slice(0, 6).map((c) => {
-        const surname = c.name ? titleCase(c.name.split(" ")[0]) : "Court order";
-        return {
-          key: c.party,
-          party: c.party,
-          label: surname,
-          fullName: c.name ? titleCase(c.name) : "Court-order slot",
-          runningMate: c.runningMate ? titleCase(c.runningMate) : null,
-          portrait: c.portrait?.src ?? null,
-          votes: tally.votes[c.party] ?? 0,
-          candidate: c,
-        };
-      })
+  const rows = hasCandidates
+    ? rankedCandidates.slice(0, 8).map((c) => ({
+        key: c.party,
+        party: c.party,
+        fullName: c.isSlate
+          ? `${PARTY_BY_ID[c.party]?.name ?? c.party}`
+          : c.name
+            ? titleCase(c.name)
+            : "Pending court order",
+        runningMate: c.runningMate ? titleCase(c.runningMate) : null,
+        portrait: c.portrait?.src ?? null,
+        votes: tally.votes[c.party] ?? 0,
+        candidate: c as InecCandidate | null,
+      }))
     : [...PARTIES]
         .sort((a, b) => (tally.votes[b.acronym] ?? 0) - (tally.votes[a.acronym] ?? 0))
-        .slice(0, 6)
+        .slice(0, 8)
         .map((p) => ({
           key: p.acronym,
           party: p.acronym,
-          label: p.acronym,
           fullName: p.name,
           runningMate: null,
           portrait: null,
@@ -57,10 +59,10 @@ export default function CandidateBars({
           candidate: null as InecCandidate | null,
         }));
 
-  if (tier === "councillorship" || barItems.length === 0) return null;
+  if (tier === "councillorship" || rows.length === 0) return null;
 
-  const maxVotes = Math.max(0, ...barItems.map((b) => b.votes));
-  const activeItem = selectedParty ? barItems.find((b) => b.party === selectedParty) : null;
+  const maxVotes = Math.max(0, ...rows.map((r) => r.votes));
+  const activeItem = selectedParty ? rows.find((r) => r.party === selectedParty) : null;
 
   const filteredAll = hasCandidates
     ? rankedCandidates.filter((c) => {
@@ -69,90 +71,123 @@ export default function CandidateBars({
         return (
           c.name.toLowerCase().includes(q) ||
           c.party.toLowerCase().includes(q) ||
+          (c.bio ?? "").toLowerCase().includes(q) ||
           (PARTY_BY_ID[c.party]?.name.toLowerCase().includes(q) ?? false)
         );
       })
     : [];
 
+  const openModal = (c: InecCandidate) => {
+    if (!onSelectCandidate) return;
+    onSelectCandidate({
+      candidate: c,
+      tier,
+      raceLabel: race.label,
+      stateName: stateName ?? null,
+      votes: tally.votes[c.party] ?? 0,
+      totalValid: tally.totalValid,
+    });
+  };
+
   return (
-    <section className="rounded-[22px] border border-white/[0.08] bg-[#0e1420] p-4 sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+    <section className="rounded-lg border border-border bg-card">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-5 py-4">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-            {hasCandidates ? "Candidate race" : "Leading parties"}
+          <p className="label-caps">
+            {tier === "assembly"
+              ? "Assembly Party Tickets & Vote Share"
+              : hasCandidates
+                ? "Broadcast Vote Table"
+                : "Party Vote Share"}
           </p>
-          <h2 className="mt-0.5 text-[19px] font-bold tracking-tight text-white sm:text-[22px]">
-            {hasCandidates ? race.label : "National vote share by party"}
+          <h2 className="mt-0.5 text-[17px] font-bold tracking-tight text-foreground sm:text-[19px]">
+            {hasCandidates
+              ? race.label
+              : tier === "assembly"
+                ? "State House of Assembly · party vote share"
+                : tier === "reps"
+                  ? "House of Representatives · party vote share"
+                  : "National vote share by party"}
           </h2>
         </div>
-        <span className="text-[12px] text-slate-400">
-          {maxVotes > 0 ? "Bar height proportional to citizen-verified votes" : "All tallies at 0 · awaiting polling-unit reports"}
+        <span className="font-mono text-[11.5px] tabular-nums text-muted-foreground">
+          {maxVotes > 0 ? `${fmt(tally.totalValid)} citizen-verified valid votes` : "0 verified votes · awaiting reports"}
         </span>
       </div>
 
-      <div className="mt-5 flex items-end gap-3 overflow-x-auto pb-2 pt-8 sm:grid sm:grid-cols-6 sm:gap-4 sm:overflow-visible">
-        {barItems.map((item) => {
+      <div className="hidden grid-cols-[minmax(180px,1.4fr)_minmax(180px,2fr)_110px_72px] items-center gap-4 border-b border-border bg-muted/40 px-5 py-2 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground sm:grid">
+        <span>{tier === "assembly" ? "Party Assembly Slate" : "Candidate / Party"}</span>
+        <span>Share of verified votes</span>
+        <span className="text-right">Votes</span>
+        <span className="text-right">Share</span>
+      </div>
+
+      <div className="divide-y divide-border/80">
+        {rows.map((item, idx) => {
           const p = PARTY_BY_ID[item.party];
           const color = p?.color ?? "#38bdf8";
           const isSelected = selectedParty === item.party;
-          const barHeight = maxVotes > 0 ? Math.round(130 + (item.votes / maxVotes) * 120) : 168;
-          const share = tally.totalValid ? ((item.votes / tally.totalValid) * 100).toFixed(1) + "%" : "0.0%";
+          const shareNum = tally.totalValid ? (item.votes / tally.totalValid) * 100 : 0;
+          const barPct = maxVotes > 0 ? (item.votes / maxVotes) * 100 : 0;
 
           return (
             <button
               key={item.key}
+              type="button"
               onClick={() => setSelectedParty(isSelected ? null : item.party)}
-              className="group flex w-[112px] shrink-0 flex-col items-center focus:outline-none sm:w-auto"
+              className={cn(
+                "grid w-full cursor-pointer grid-cols-1 items-center gap-2.5 px-5 py-3 text-left transition-colors sm:grid-cols-[minmax(180px,1.4fr)_minmax(180px,2fr)_110px_72px] sm:gap-4",
+                isSelected ? "bg-accent/70" : "hover:bg-muted/40",
+              )}
             >
-              <div
-                className={
-                  "relative flex w-full flex-col items-center justify-end rounded-t-[44px] rounded-b-[16px] pb-3 transition-all duration-500 " +
-                  (isSelected ? "ring-2 ring-white/80" : "group-hover:brightness-110")
-                }
-                style={{
-                  height: barHeight + "px",
-                  background: "linear-gradient(180deg, " + color + " 0%, " + color + "bb 58%, rgba(12,17,27,0.94) 100%)",
-                  boxShadow: "0 14px 30px -16px " + color + "99",
-                }}
-              >
-                <div className="absolute -top-6 left-1/2 flex h-[54px] w-[54px] -translate-x-1/2 flex-col items-center justify-center rounded-full bg-white text-[#0b101b] shadow-[0_8px_20px_rgba(0,0,0,0.45)] ring-4 ring-[#0e1420] sm:h-[60px] sm:w-[60px]">
-                  <span className="text-[15px] font-extrabold leading-none tracking-tight tabular-nums sm:text-[17px]">
-                    {compactCount(item.votes)}
-                  </span>
-                  {maxVotes > 0 && (
-                    <span className="mt-0.5 text-[9px] font-bold text-slate-500 tabular-nums">{share}</span>
-                  )}
-                </div>
-
-                <div className="relative mt-auto">
-                  {item.portrait ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={item.portrait}
-                      alt={item.fullName}
-                      className="h-[68px] w-[68px] rounded-[16px] object-cover object-top shadow-lg ring-2 ring-black/40 sm:h-[78px] sm:w-[78px]"
-                    />
-                  ) : (
-                    <div className="flex h-[68px] w-[68px] items-center justify-center rounded-[16px] bg-[#0e1420]/75 text-base font-bold text-white ring-2 ring-white/20 sm:h-[78px] sm:w-[78px]">
-                      {item.party}
-                    </div>
-                  )}
-                  {p && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={p.logo}
-                      alt={p.acronym + " logo"}
-                      className="absolute -bottom-3 left-1/2 h-8 w-8 -translate-x-1/2 rounded-full bg-white object-contain p-0.5 shadow-md ring-2 ring-[#0e1420]"
-                    />
-                  )}
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="hidden w-4 shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground sm:inline">
+                  {idx + 1}
+                </span>
+                {hasCandidates ? (
+                  <CandidateAvatar
+                    src={item.portrait}
+                    partyId={item.party}
+                    label={item.candidate?.name ? item.fullName : ""}
+                    size={36}
+                    isSlate={item.candidate?.isSlate}
+                  />
+                ) : (
+                  <PartyLogo id={item.party} size={28} />
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-[13.5px] font-semibold text-foreground">{item.fullName}</p>
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    <span className="font-semibold text-foreground/85">{item.party}</span>
+                    {item.candidate?.isSlate
+                      ? ` · ${item.candidate.seatsCount ?? 993} assembly seats`
+                      : p?.name && hasCandidates
+                        ? ` · ${p.name}`
+                        : ""}
+                  </p>
                 </div>
               </div>
 
-              <div className="mt-4 w-full text-center">
-                <p className="truncate text-[13px] font-bold text-white">{item.label}</p>
-                <p className="text-[11px] font-semibold" style={{ color }}>
-                  {item.party}
-                </p>
+              <div className="flex items-center gap-2.5">
+                <div className="relative h-2.5 w-full overflow-hidden rounded-xs bg-muted">
+                  {barPct > 0 && (
+                    <div
+                      className="h-full transition-all duration-500"
+                      style={{ width: barPct + "%", backgroundColor: color }}
+                    />
+                  )}
+                </div>
+                <span className="w-12 shrink-0 text-right font-mono text-[12px] font-semibold tabular-nums text-foreground sm:hidden">
+                  {shareNum.toFixed(1)}%
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between text-[12.5px] sm:block sm:text-right">
+                <span className="text-[11px] text-muted-foreground sm:hidden">Verified votes</span>
+                <span className="font-mono font-semibold tabular-nums text-foreground">{fmt(item.votes)}</span>
+              </div>
+              <div className="hidden text-right font-mono text-[12.5px] font-semibold tabular-nums text-muted-foreground sm:block">
+                {shareNum.toFixed(1)}%
               </div>
             </button>
           );
@@ -160,63 +195,123 @@ export default function CandidateBars({
       </div>
 
       {activeItem && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-white/[0.08] bg-white/[0.03] px-4 py-3 text-[12.5px]">
-          <div className="flex items-center gap-3">
-            <PartyLogo id={activeItem.party} size={28} />
-            <div>
-              <p className="font-semibold text-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/40 px-5 py-3.5 text-[12.5px]">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <CandidateAvatar
+              src={activeItem.portrait}
+              partyId={activeItem.party}
+              label={activeItem.candidate?.name ? activeItem.fullName : ""}
+              size={40}
+              isSlate={activeItem.candidate?.isSlate}
+            />
+            <div className="min-w-0">
+              <p className="font-semibold text-foreground">
                 {activeItem.fullName}{" "}
-                <span className="font-normal text-slate-400">· {PARTY_BY_ID[activeItem.party]?.name}</span>
+                <span className="font-normal text-muted-foreground">· {PARTY_BY_ID[activeItem.party]?.name}</span>
               </p>
               {activeItem.runningMate && (
-                <p className="text-[11.5px] text-slate-400">Running mate: {activeItem.runningMate}</p>
+                <p className="text-[11.5px] text-muted-foreground">Running mate: {activeItem.runningMate}</p>
+              )}
+              {activeItem.candidate && (
+                <p className="mt-1 line-clamp-2 max-w-2xl text-[11.5px] leading-relaxed text-muted-foreground">
+                  {buildCandidateBio(activeItem.candidate, race.label)}
+                </p>
               )}
             </div>
           </div>
-          <div className="text-right tabular-nums">
-            <span className="text-[16px] font-bold text-white">{fmt(activeItem.votes)}</span>
-            <span className="ml-1.5 text-slate-400">citizen-verified votes</span>
+
+          <div className="flex shrink-0 items-center gap-3">
+            <div className="text-right font-mono text-[13px] tabular-nums text-foreground">
+              <strong>{fmt(activeItem.votes)}</strong>{" "}
+              <span className="font-sans text-[12px] text-muted-foreground">votes</span>
+            </div>
+            {activeItem.candidate && onSelectCandidate && (
+              <button
+                type="button"
+                onClick={() => openModal(activeItem.candidate!)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-[12px] font-semibold text-info transition-colors hover:border-info/50 hover:bg-accent"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                Bio &amp; Profile
+              </button>
+            )}
           </div>
         </div>
       )}
 
-      {hasCandidates && rankedCandidates.length > 6 && (
-        <div className="mt-4 border-t border-white/[0.06] pt-3">
-          <button
-            onClick={() => setShowAll((v) => !v)}
-            className="text-[12.5px] font-semibold text-slate-300 hover:text-white"
-          >
-            {showAll ? "Hide full candidate list ↑" : "View all " + rankedCandidates.length + " INEC candidates ↓"}
-          </button>
+      {hasCandidates && rankedCandidates.length > 8 && (
+        <div className="border-t border-border px-5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAll((v) => !v)}
+              className="inline-flex cursor-pointer items-center gap-1.5 text-[12.5px] font-semibold text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {showAll ? (
+                <>
+                  <ChevronUp className="h-3.5 w-3.5" />
+                  Hide full candidate list
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-3.5 w-3.5" />
+                  View all {rankedCandidates.length} {tier === "assembly" ? "INEC party assembly slates" : "INEC candidates"}
+                </>
+              )}
+            </button>
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {rankedCandidates.filter((c) => Boolean(c.bio)).length} / {rankedCandidates.length} bios ·{" "}
+              {rankedCandidates.filter((c) => Boolean(c.portrait?.src)).length} photo portraits
+            </span>
+          </div>
 
           {showAll && (
-            <div className="mt-3">
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={"Filter " + rankedCandidates.length + " candidates or parties..."}
-                className="mb-3 w-full max-w-sm rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-[12.5px] text-white placeholder-slate-500 outline-none focus:border-white/25"
-              />
+            <div className="mt-3 space-y-3">
+              <div className="relative max-w-xs">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={`Filter ${rankedCandidates.length} entries...`}
+                  className="h-8 pl-8 text-[12.5px]"
+                />
+              </div>
               <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredAll.map((c) => {
                   const v = tally.votes[c.party] ?? 0;
-                  const display = c.name ? titleCase(c.name) : "Court-order slot";
+                  const display = c.isSlate
+                    ? PARTY_BY_ID[c.party]?.name ?? c.party
+                    : c.name
+                      ? titleCase(c.name)
+                      : "Pending court order";
                   return (
-                    <div
+                    <button
                       key={c.party + c.name}
-                      className="flex items-center justify-between gap-2.5 rounded-[12px] border border-white/[0.06] bg-white/[0.02] px-3 py-2"
+                      type="button"
+                      onClick={() => openModal(c)}
+                      className="flex cursor-pointer items-center justify-between gap-2.5 rounded-md border border-border bg-background/40 px-3 py-2 text-left transition-colors hover:border-info/40 hover:bg-muted/40"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <CandidateAvatar src={c.portrait?.src} partyId={c.party} label={c.name ? display : ""} size={34} />
+                        <CandidateAvatar
+                          src={c.portrait?.src}
+                          partyId={c.party}
+                          label={c.name ? display : ""}
+                          size={32}
+                          isSlate={c.isSlate}
+                        />
                         <div className="min-w-0">
-                          <p className={"truncate text-[12.5px] font-semibold " + (c.name ? "text-white" : "italic text-slate-400")}>
+                          <p className={cn("truncate text-[12.5px] font-medium", c.name ? "text-foreground" : "italic text-muted-foreground")}>
                             {display}
                           </p>
-                          <p className="truncate text-[11px] text-slate-400">{c.party}</p>
+                          <p className="truncate text-[11px] text-muted-foreground">
+                            {c.party} · {c.bioSource ?? "Bio ready"}
+                          </p>
                         </div>
                       </div>
-                      <span className="shrink-0 text-[12.5px] font-bold tabular-nums text-white">{fmt(v)}</span>
-                    </div>
+                      <span className="shrink-0 font-mono text-[12px] font-semibold tabular-nums text-foreground">
+                        {fmt(v)}
+                      </span>
+                    </button>
                   );
                 })}
               </div>

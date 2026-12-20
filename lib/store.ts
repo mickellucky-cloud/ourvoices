@@ -272,7 +272,7 @@ export async function getResults(tier: TierId, stateCode?: string | null, consti
         for (const [p, v] of Object.entries(c.leading.votes)) pv[p] = (pv[p] ?? 0) + v;
       }
     }
-    if ((tier === "senate" || tier === "reps") && c.leading?.submissions[0]?.race) {
+    if ((tier === "senate" || tier === "reps" || tier === "assembly") && c.leading?.submissions[0]?.race) {
       const rKey = c.leading.submissions[0].race;
       let rv = raceVotes.get(rKey);
       if (!rv) { rv = { verified: {}, pending: {}, verifiedCount: 0, pendingCount: 0 }; raceVotes.set(rKey, rv); }
@@ -303,13 +303,13 @@ export async function getResults(tier: TierId, stateCode?: string | null, consti
       wards: st.wards,
       ...fin,
       pendingLeader,
-      govOffCycle: tier === "governorship" ? !govStatesSet.has(st.code) : undefined,
+      govOffCycle: tier === "governorship" ? !govStatesSet.has(st.code) : tier === "assembly" ? st.code === "FC" : undefined,
     };
   });
 
   // Compute seat/state scoreboard summary for Senate, House of Reps, and Governorship
   let seats: SeatsSummary | null = null;
-  if (tier === "senate" || tier === "reps") {
+  if (tier === "senate" || tier === "reps" || tier === "assembly") {
     const counts = new Map<string, { won: number; leading: number }>();
     let called = 0, leadingTotal = 0;
     for (const rv of raceVotes.values()) {
@@ -333,11 +333,12 @@ export async function getResults(tier: TierId, stateCode?: string | null, consti
       .map(([party, c]) => ({ party, ...c }))
       .sort((a, b) => b.won - a.won || b.leading - a.leading);
     seats = {
-      totalSeats: tier === "senate" ? 109 : 360,
-      threshold: tier === "senate" ? 55 : 181,
+      totalSeats: tier === "senate" ? 109 : tier === "reps" ? 360 : 993,
+      threshold: tier === "senate" ? 55 : tier === "reps" ? 181 : null,
       called,
       leadingTotal,
       unitLabel: "seats",
+      offCycleStates: tier === "assembly" ? ["FC"] : undefined,
       byParty,
     };
   } else if (tier === "governorship") {

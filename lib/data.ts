@@ -59,7 +59,7 @@ export const STATES: StateInfo[] = [
 export const STATE_BY_CODE: Record<string, StateInfo> = Object.fromEntries(STATES.map((s) => [s.code, s]));
 export const STATE_BY_INEC_ID: Record<number, StateInfo> = Object.fromEntries(STATES.map((s) => [s.inecId, s]));
 
-export type TierId = "presidential" | "governorship" | "senate" | "reps" | "councillorship";
+export type TierId = "presidential" | "governorship" | "senate" | "reps" | "assembly" | "councillorship";
 
 export interface TierInfo {
   id: TierId;
@@ -75,6 +75,7 @@ export const TIERS: TierInfo[] = [
   { id: "governorship", label: "Governorship", short: "Governor", scope: "Per state", electionDate: "2027-02-06", conductedBy: "INEC" },
   { id: "senate", label: "Senate", short: "Senate", scope: "Senatorial district", electionDate: "2027-01-16", conductedBy: "INEC" },
   { id: "reps", label: "House of Representatives", short: "House of Reps", scope: "Federal constituency", electionDate: "2027-01-16", conductedBy: "INEC" },
+  { id: "assembly", label: "State House of Assembly", short: "State Assembly", scope: "State constituency", electionDate: "2027-02-06", conductedBy: "INEC" },
   { id: "councillorship", label: "Councillorship", short: "Councillor", scope: "Ward (LGA elections)", electionDate: null, conductedBy: "State Independent Electoral Commissions (SIECs)" },
 ];
 

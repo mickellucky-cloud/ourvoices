@@ -1,0 +1,108 @@
+{
+  "entities": {
+    "Submission": {
+      "title": "Citizen Polling-Unit Submission",
+      "description": "Tamper-evident citizen report for a Nigerian polling unit with optional EC8A photo/video proof, GPS verification, and OCR cross-check. Contains zero PII.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "citizenTag": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "puCode": { "type": "string", "pattern": "^\\d{2}/\\d{2}/\\d{2}/\\d{3}$", "maxLength": 12 },
+        "puName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "stateCode": { "type": "string", "pattern": "^[A-Z]{2}$", "maxLength": 2 },
+        "stateName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "lgaCode": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "lgaName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "wardCode": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "wardName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "tier": { "type": "string", "enum": ["presidential", "governorship", "senate", "reps", "assembly", "councillorship"] },
+        "race": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "votes": { "type": "object", "description": "Map of party acronym to non-negative integer vote count" },
+        "accredited": { "type": "number" },
+        "valid": { "type": "number" },
+        "rejected": { "type": "number" },
+        "hasVideo": { "type": "boolean" },
+        "hasPhoto": { "type": "boolean" },
+        "videoSeconds": { "type": "number" },
+        "videoHash": { "type": "string", "maxLength": 64 },
+        "photoHash": { "type": "string", "maxLength": 64 },
+        "photoUrl": { "type": "string", "maxLength": 1000 },
+        "videoUrl": { "type": "string", "maxLength": 1000 },
+        "photoThumb": { "type": "string", "maxLength": 150000 },
+        "videoThumb": { "type": "string", "maxLength": 150000 },
+        "gpsMatch": { "type": "boolean" },
+        "gpsDistanceKm": { "type": "number" },
+        "weight": { "type": "number" },
+        "ocrMismatch": { "type": "boolean" },
+        "ocrConfidence": { "type": "number" },
+        "ocrMismatches": { "type": "array", "description": "Bounded up to 25 party mismatch rows" },
+        "publicVisibility": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "clientCreatedAt": { "type": "number" }
+      },
+      "required": [
+        "id", "authorUid", "citizenTag", "puCode", "puName", "stateCode",
+        "stateName", "lgaCode", "lgaName", "wardCode", "wardName", "tier",
+        "race", "votes", "accredited", "valid", "rejected", "hasVideo",
+        "hasPhoto", "gpsMatch", "weight", "ocrMismatch", "publicVisibility",
+        "createdAt", "clientCreatedAt"
+      ]
+    },
+    "PulseEvent": {
+      "title": "Election-Day Pulse Signal",
+      "description": "Structured pre-counting citizen signal from a polling unit (INEC arrived, BVAS status, queue, incident). Contains zero PII.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "puCode": { "type": "string", "pattern": "^\\d{2}/\\d{2}/\\d{2}/\\d{3}$", "maxLength": 12 },
+        "puName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "stateCode": { "type": "string", "pattern": "^[A-Z]{2}$", "maxLength": 2 },
+        "lga": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "tag": { "type": "string", "enum": ["inec_arrived", "bvas_working", "bvas_issue", "late_materials", "queue_moving", "incident"] },
+        "note": { "type": "string", "maxLength": 280 },
+        "gpsMatch": { "type": "boolean" },
+        "publicVisibility": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "clientCreatedAt": { "type": "number" }
+      },
+      "required": [
+        "id", "authorUid", "puCode", "puName", "stateCode", "lga",
+        "tag", "gpsMatch", "publicVisibility", "createdAt", "clientCreatedAt"
+      ]
+    },
+    "ExitSurvey": {
+      "title": "Anonymous Exit Survey",
+      "description": "Optional citizen polling-unit experience survey linked to a submission. Contains zero PII.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "puCode": { "type": "string", "pattern": "^\\d{2}/\\d{2}/\\d{2}/\\d{3}$", "maxLength": 12 },
+        "tier": { "type": "string", "enum": ["presidential", "governorship", "senate", "reps", "assembly", "councillorship"] },
+        "votedFor": { "type": "string", "maxLength": 20 },
+        "experience": { "type": "string", "maxLength": 40 },
+        "issues": { "type": "array", "description": "Bounded up to 8 short issue labels" },
+        "publicVisibility": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "clientCreatedAt": { "type": "number" }
+      },
+      "required": ["id", "authorUid", "puCode", "tier", "issues", "publicVisibility", "createdAt", "clientCreatedAt"]
+    }
+  },
+  "firestore": {
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/Submission" },
+      "description": "Immutable citizen polling-unit result submissions synced in real time to the public portal."
+    },
+    "/pulses/{pulseId}": {
+      "schema": { "$ref": "#/entities/PulseEvent" },
+      "description": "Immutable Election-Day Pulse field signals from polling units."
+    },
+    "/exit_surveys/{surveyId}": {
+      "schema": { "$ref": "#/entities/ExitSurvey" },
+      "description": "Anonymous polling-unit experience surveys."
+    }
+  }
+}

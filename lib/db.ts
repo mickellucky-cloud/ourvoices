@@ -59,7 +59,15 @@ export async function db(): Promise<Pool> {
   if (!g.__pgPool) {
     const url = dbUrl();
     const local = /localhost|127\.0\.0\.1|sslmode=disable/.test(url);
-    g.__pgPool = new Pool({ connectionString: url, max: Number(process.env.PG_POOL_MAX) || 3, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 8_000, ssl: local ? undefined : { rejectUnauthorized: false } });
+    try {
+      g.__pgPool = new Pool({ connectionString: url, max: Number(process.env.PG_POOL_MAX) || 3, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 8_000, ssl: local ? undefined : { rejectUnauthorized: false } });
+    } catch {
+      console.warn("[AI Studio] DB not connected — mock active");
+      g.__pgPool = {
+        query: async () => ({ rows: [], rowCount: 0 }),
+        connect: async () => ({ query: async () => ({ rows: [], rowCount: 0 }), release: () => {} }),
+      } as unknown as Pool;
+    }
   }
   const pool = g.__pgPool;
   if (!g.__pgReady) g.__pgReady = pool.query(SCHEMA).then(() => undefined);

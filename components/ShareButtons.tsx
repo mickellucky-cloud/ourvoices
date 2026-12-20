@@ -35,15 +35,15 @@ export function ShareActions({ scope, id, tier, title, dense, variant = "row" }:
   const text = "weRev citizen proof — " + title + ". Tamper-evident snapshot with SHA-256 fingerprint:";
   const copy = async () => { try { await navigator.clipboard.writeText(u.proof); setCopied(true); setTimeout(() => setCopied(false), 1600); } catch { window.prompt("Copy proof link", u.proof); } };
   if (variant === "tiles") {
-    const tile = "flex h-[74px] flex-col items-center justify-center gap-1.5 rounded-[18px] text-[11.5px] font-semibold text-white transition-transform duration-200 active:scale-[0.96]";
-    const glass = { background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.08)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12)" };
-    const disc = "flex h-9 w-9 items-center justify-center rounded-full";
+    const tile =
+      "flex h-[72px] flex-col items-center justify-center gap-1.5 rounded-md border border-border bg-muted/60 text-[11.5px] font-semibold text-foreground transition-colors hover:bg-muted active:scale-[0.98]";
+    const disc = "flex h-8 w-8 items-center justify-center rounded-md";
     return (
       <div className="grid grid-cols-4 gap-2">
-        <a className={tile} style={glass} href={"https://wa.me/?text=" + encodeURIComponent(text + " " + u.proof)} target="_blank" rel="noreferrer"><span className={disc} style={{ background: "#25D366", color: "#fff", boxShadow: "0 6px 16px -6px rgba(37,211,102,0.8), inset 0 1px 0 rgba(255,255,255,0.35)" }}><WhatsAppIcon size={20} /></span>WhatsApp</a>
-        <a className={tile} style={glass} href={"https://twitter.com/intent/tweet?text=" + encodeURIComponent(text) + "&url=" + encodeURIComponent(u.proof)} target="_blank" rel="noreferrer"><span className={disc} style={{ background: "#000", color: "#fff", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.2)" }}>{ICON.x}</span>Post on X</a>
-        <button className={tile} style={glass} onClick={copy}><span className={disc} style={{ background: "rgba(255,255,255,0.12)" }}>{ICON.link}</span>{copied ? "Copied ✓" : "Copy link"}</button>
-        <a className={tile} style={glass} href={u.card} download={u.file} target="_blank" rel="noreferrer"><span className={disc} style={{ background: "rgba(255,255,255,0.12)" }}>{ICON.dl}</span>Save image</a>
+        <a className={tile} href={"https://wa.me/?text=" + encodeURIComponent(text + " " + u.proof)} target="_blank" rel="noreferrer"><span className={disc} style={{ background: "#25D366", color: "#fff" }}><WhatsAppIcon size={17} /></span>WhatsApp</a>
+        <a className={tile} href={"https://twitter.com/intent/tweet?text=" + encodeURIComponent(text) + "&url=" + encodeURIComponent(u.proof)} target="_blank" rel="noreferrer"><span className={disc + " bg-background border border-border text-foreground"}>{ICON.x}</span>Post on X</a>
+        <button type="button" className={tile + " cursor-pointer"} onClick={copy}><span className={disc + " bg-card border border-border text-foreground"}>{ICON.link}</span>{copied ? "Copied" : "Copy link"}</button>
+        <a className={tile} href={u.card} download={u.file} target="_blank" rel="noreferrer"><span className={disc + " bg-card border border-border text-foreground"}>{ICON.dl}</span>Save PNG</a>
       </div>
     );
   }
@@ -68,7 +68,8 @@ export default function ShareButton({ scope, id, tier, title, label = "Share Car
     window.addEventListener("mousedown", h);
     return () => window.removeEventListener("mousedown", h);
   }, [open]);
-  const u = urls(scope, id, tier);
+  const [u, setU] = useState(() => urls(scope, id, tier, true));
+  useEffect(() => setU(urls(scope, id, tier)), [scope, id, tier]);
   return (
     <div ref={ref} className={"pointer-events-auto relative " + (className ?? "")}>
       <button onClick={() => setOpen(!open)} className={"glide press flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-semibold hairline " + (open ? "bg-white/[0.16] text-white" : "bg-white/[0.08] text-slate-100 hover:bg-white/[0.13]")} aria-expanded={open}>

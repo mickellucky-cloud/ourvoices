@@ -1,8 +1,10 @@
 "use client";
 
 import { PARTY_BY_ID, titleCase, type TierId } from "@/lib/data";
-import type { InecCandidate } from "@/lib/candidates";
+import { ASSEMBLY, assemblyStateSlates, type InecCandidate } from "@/lib/candidates";
 import type { ResultsPayload, Tally } from "@/lib/store";
+import { CandidateAvatar } from "./CandidateAvatar";
+import type { CandidateModalPayload } from "./CandidateProfileModal";
 import ShareButton from "./ShareButtons";
 import { PartyLogo, fmt, pct } from "./ui";
 
@@ -23,6 +25,7 @@ function CandidatePortraitPanel({
   spreadThreshold,
   spreadUnitWord,
   align,
+  onSelect,
 }: {
   c: InecCandidate;
   votes: number;
@@ -31,85 +34,88 @@ function CandidatePortraitPanel({
   spreadThreshold: number | null;
   spreadUnitWord: string;
   align: "left" | "right";
+  onSelect?: () => void;
 }) {
   const p = PARTY_BY_ID[c.party];
   const color = p?.color ?? "#38bdf8";
-  const display = c.name ? titleCase(c.name) : "Court-order slot";
-  const shortName = c.name ? titleCase(c.name.split(" ").slice(0, 2).join(" ")) : "Court-order slot";
+  const display = c.name ? titleCase(c.name) : "Pending court order";
+  const shortName = c.name ? titleCase(c.name.split(" ").slice(0, 2).join(" ")) : "Court order";
   const share = totalValid ? ((votes / totalValid) * 100).toFixed(1) + "%" : "0.0%";
-  const deg = align === "left" ? "135deg" : "225deg";
 
   return (
-    <div
-      className="relative overflow-hidden rounded-[20px] border p-3.5 sm:p-5"
-      style={{
-        borderColor: color + "44",
-        background: "linear-gradient(" + deg + ", " + color + "28 0%, rgba(14,19,30,0.92) 68%)",
-      }}
+    <button
+      type="button"
+      onClick={onSelect}
+      className="group relative min-w-0 w-full cursor-pointer overflow-hidden rounded-md border border-border bg-background/60 p-3.5 text-left transition-colors hover:border-info/50 hover:bg-background/85 sm:p-5"
     >
+      {/* Crisp 3px architectural party accent bar */}
       <div className="absolute inset-x-0 top-0 h-[3px]" style={{ backgroundColor: color }} />
 
-      <div className={"flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-4 " + (align === "right" ? "sm:flex-row-reverse sm:text-right" : "")}>
-        <div className="relative shrink-0">
-          {c.portrait?.src ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={c.portrait.src}
-              alt={display}
-              className="h-14 w-14 rounded-[14px] object-cover object-top shadow-lg ring-2 sm:h-[88px] sm:w-[88px] sm:rounded-[18px]"
-              style={{ ["--tw-ring-color" as string]: color + "88" }}
-            />
-          ) : (
-            <div
-              className="flex h-14 w-14 items-center justify-center rounded-[14px] text-base font-bold text-white shadow-lg ring-2 sm:h-[88px] sm:w-[88px] sm:rounded-[18px] sm:text-xl"
-              style={{ backgroundColor: color + "33", ["--tw-ring-color" as string]: color + "88" }}
-            >
-              {c.name ? c.name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("") : "—"}
-            </div>
-          )}
-          {p && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={p.logo}
-              alt={p.acronym}
-              className="absolute -bottom-1.5 -right-1.5 h-6 w-6 rounded-full bg-white object-contain p-0.5 shadow-md ring-2 ring-[#0c111b] sm:h-7 sm:w-7"
-            />
-          )}
-        </div>
+      <div
+        className={
+          "flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4 " +
+          (align === "right" ? "sm:flex-row-reverse sm:text-right" : "")
+        }
+      >
+        <CandidateAvatar
+          src={c.portrait?.src}
+          partyId={c.party}
+          label={c.name ? display : ""}
+          size={68}
+          isSlate={c.isSlate}
+        />
 
         <div className="min-w-0 w-full flex-1">
-          <div className={"flex items-center gap-1.5 " + (align === "right" ? "sm:justify-end" : "")}>
-            <span
-              className="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10.5px] font-bold tracking-wide text-white"
-              style={{ backgroundColor: color }}
-            >
+          <div className={"flex items-center gap-2 text-[11px] " + (align === "right" ? "sm:justify-end" : "")}>
+            <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-foreground">
+              <span className="h-2 w-2 rounded-xs" style={{ backgroundColor: color }} />
               {c.party}
             </span>
-            <span className="hidden truncate text-[11px] text-slate-400 md:inline">{p?.name}</span>
+            {p?.name && <span className="hidden truncate text-muted-foreground md:inline">· {p.name}</span>}
           </div>
-          <h3 className="mt-1 truncate text-[13.5px] font-bold tracking-tight text-white sm:text-[18px]">
+
+          <h3 className="mt-1 truncate text-[14px] font-bold tracking-tight text-foreground group-hover:text-info sm:text-[18px]">
             <span className="sm:hidden">{shortName}</span>
             <span className="hidden sm:inline">{display}</span>
           </h3>
+
           {c.runningMate && (
-            <p className="hidden truncate text-[11.5px] text-slate-400 sm:block">
+            <p className="hidden truncate text-[11.5px] text-muted-foreground sm:block">
               Running mate: {titleCase(c.runningMate)}
             </p>
           )}
-          <div className={"mt-1.5 flex items-baseline gap-1.5 sm:mt-2 sm:gap-2 " + (align === "right" ? "sm:justify-end" : "")}>
-            <span className="text-[28px] font-extrabold leading-none tracking-tight tabular-nums text-white sm:text-[42px]">
-              {fmt(votes)}
-            </span>
-            <span className="text-[11.5px] font-semibold tabular-nums text-slate-400 sm:text-[14px]">{share}</span>
-          </div>
-          {spreadUnits !== null && spreadThreshold !== null && (
-            <p className="mt-1 text-[10.5px] font-medium tabular-nums text-slate-300 sm:text-[11.5px]">
-              <span style={{ color }}>{spreadUnits}</span> / {spreadThreshold} {spreadUnitWord} ≥25%
+          {c.bio && (
+            <p className="mt-0.5 hidden truncate text-[11px] text-muted-foreground/85 lg:block">
+              {c.bio}
             </p>
           )}
+
+          <div
+            className={
+              "mt-2 flex items-baseline gap-2 " +
+              (align === "right" ? "sm:justify-end" : "")
+            }
+          >
+            <span className="font-mono text-[26px] font-bold leading-none tracking-tight tabular-nums text-foreground sm:text-[38px]">
+              {fmt(votes)}
+            </span>
+            <span className="font-mono text-[12px] font-semibold tabular-nums text-muted-foreground sm:text-[14px]">
+              {share}
+            </span>
+          </div>
+
+          {spreadUnits !== null && spreadThreshold !== null && (
+            <p className="mt-1.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+              <span className="font-semibold text-foreground">{spreadUnits}</span> / {spreadThreshold} {spreadUnitWord} ≥25%
+            </p>
+          )}
+
+          <span className="mt-1.5 hidden text-[11px] font-medium text-info group-hover:underline sm:inline-block">
+            Profile &amp; bio →
+          </span>
         </div>
       </div>
-    </div>
+    </button>
   );
 }
 
@@ -136,28 +142,28 @@ function SplitThresholdBar({
   thresholdLabel?: string;
   centerCaption: string;
 }) {
-  const safeTotal = Math.max(1, total);
+  const safeTotal = Math.max(1, total, threshold ?? 0);
   const leftPct = Math.min(100, (leftCount / safeTotal) * 100);
   const rightPct = Math.min(100 - leftPct, (rightCount / safeTotal) * 100);
-  const tickPct = threshold ? (threshold / safeTotal) * 100 : null;
+  const tickPct = threshold ? Math.min(100, Math.max(0, (threshold / safeTotal) * 100)) : null;
 
   return (
     <div className="mt-4">
       {tickPct !== null && (
         <div className="relative mb-1.5 h-5">
           <div
-            className="absolute -translate-x-1/2 whitespace-nowrap text-center"
+            className="absolute -translate-x-1/2 whitespace-nowrap text-center font-mono text-[11px]"
             style={{ left: Math.min(88, Math.max(12, tickPct)) + "%" }}
           >
-            <span className="text-[12px] font-bold tabular-nums text-white">{threshold}</span>
+            <span className="font-bold tabular-nums text-foreground">{threshold}</span>
             {thresholdLabel && (
-              <span className="ml-1 hidden text-[11px] text-slate-400 sm:inline">{thresholdLabel}</span>
+              <span className="ml-1.5 hidden font-sans text-muted-foreground sm:inline">{thresholdLabel}</span>
             )}
           </div>
         </div>
       )}
 
-      <div className="relative h-3.5 w-full overflow-hidden rounded-full bg-[#1e2636] ring-1 ring-white/[0.08]">
+      <div className="relative h-2.5 w-full overflow-hidden rounded-xs bg-muted">
         {leftPct > 0 && (
           <div
             className="absolute inset-y-0 left-0 transition-all duration-500"
@@ -172,16 +178,16 @@ function SplitThresholdBar({
         )}
         {tickPct !== null && (
           <div
-            className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-white shadow-[0_0_8px_rgba(255,255,255,0.9)]"
+            className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-foreground"
             style={{ left: tickPct + "%" }}
           />
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px] sm:text-[12px]">
-        <span className="font-medium text-slate-300 tabular-nums">{leftLabel}</span>
-        <span className="text-center text-[11px] text-slate-400 sm:text-[11.5px]">{centerCaption}</span>
-        <span className="font-medium text-slate-300 tabular-nums">{rightLabel}</span>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+        <span className="font-mono font-medium tabular-nums text-foreground/90">{leftLabel}</span>
+        <span className="text-center text-muted-foreground">{centerCaption}</span>
+        <span className="font-mono font-medium tabular-nums text-foreground/90">{rightLabel}</span>
       </div>
     </div>
   );
@@ -191,34 +197,37 @@ export default function HeroScoreboard({
   data,
   tier,
   onClearState,
+  onSelectCandidate,
 }: {
   data: ResultsPayload;
   tier: TierId;
   stateCode?: string | null;
   onClearState: () => void;
+  onSelectCandidate?: (payload: CandidateModalPayload) => void;
 }) {
   const scopeTally = data.selectedState ? data.selectedState.tally : data.national;
   const shareScope = data.selectedState ? "state" : "national";
   const shareId = data.selectedState ? data.selectedState.code : "NG";
 
-  // 1. COUNCILLORSHIP — Honest SIEC notice
+  // 1. COUNCILLORSHIP
   if (tier === "councillorship") {
     return (
-      <section className="rounded-[22px] border border-white/[0.08] bg-[#0e1420] p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <section className="rounded-lg border border-border bg-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Local Government · SIEC</p>
-            <h1 className="mt-1 text-[24px] font-bold tracking-tight text-white sm:text-[28px]">
+            <p className="label-caps">Local Government · SIEC</p>
+            <h1 className="mt-1 text-[22px] font-bold tracking-tight text-foreground sm:text-[26px]">
               Councillorship results{data.selectedState ? " · " + data.selectedState.name : ""}
             </h1>
-            <p className="mt-2 max-w-2xl text-[13.5px] leading-relaxed text-slate-300">
-              Run by State Independent Electoral Commissions (SIECs), not INEC — official candidate lists pending. Citizen polling-unit evidence and ward tallies will appear here as elections are conducted.
+            <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
+              Run by State Independent Electoral Commissions (SIECs), not INEC — official candidate lists pending. Citizen polling-unit evidence and ward tallies appear here as elections are conducted.
             </p>
           </div>
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-2.5 text-right">
-            <p className="text-[10.5px] uppercase tracking-wider text-slate-500">Polling units reported</p>
-            <p className="mt-0.5 text-[22px] font-bold tabular-nums text-white">
-              {fmt(scopeTally.reported)} <span className="text-[13px] font-normal text-slate-500">/ {fmt(scopeTally.puTotal)}</span>
+          <div className="border-l border-border pl-4 text-right">
+            <p className="label-caps">PUs reported</p>
+            <p className="mt-1 font-mono text-[22px] font-bold tabular-nums text-foreground">
+              {fmt(scopeTally.reported)}{" "}
+              <span className="text-[13px] font-normal text-muted-foreground">/ {fmt(scopeTally.puTotal)}</span>
             </p>
           </div>
         </div>
@@ -226,7 +235,141 @@ export default function HeroScoreboard({
     );
   }
 
-  // 2. SENATE (109 seats, 55 majority) & HOUSE OF REPS (360 seats, 181 majority) — Google/AP broadcast style
+  // 1b. STATE HOUSE OF ASSEMBLY (993 seats across 36 states; FCT has none)
+  if (tier === "assembly") {
+    const seats = data.seats;
+    const isFct = data.selectedState?.code === "FC";
+    const assemblyMeta = data.selectedState && !isFct ? ASSEMBLY.states[data.selectedState.code] : null;
+    const slates = assemblyStateSlates(data.selectedState?.code, data.race.constituency);
+    const totalSeats = assemblyMeta ? assemblyMeta.seats : (seats?.totalSeats ?? ASSEMBLY.totalSeats);
+    const called = seats?.called ?? 0;
+    const byParty = seats?.byParty ?? [];
+    const partyRows =
+      byParty.length > 0
+        ? byParty.slice(0, 6)
+        : [
+            { party: "APC", won: 0, leading: 0 },
+            { party: "PDP", won: 0, leading: 0 },
+            { party: "NDC", won: 0, leading: 0 },
+            { party: "ADC", won: 0, leading: 0 },
+            { party: "LP", won: 0, leading: 0 },
+            { party: "NNPP", won: 0, leading: 0 },
+          ];
+
+    return (
+      <section className="rounded-lg border border-border bg-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-[22px] font-bold tracking-tight text-foreground sm:text-[26px]">
+                {assemblyMeta ? assemblyMeta.chamber : "State House of Assembly" + (data.selectedState ? " · " + data.selectedState.name : "")}
+              </h1>
+              {data.selectedState && (
+                <button
+                  type="button"
+                  onClick={onClearState}
+                  className="cursor-pointer rounded-sm border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent"
+                >
+                  All 36 states ×
+                </button>
+              )}
+            </div>
+            <p className="mt-1 max-w-2xl text-[12.5px] text-muted-foreground">
+              {isFct
+                ? "The Federal Capital Territory (FCT Abuja) has no State House of Assembly."
+                : assemblyMeta
+                  ? `${assemblyMeta.seats} state assembly seats across ${assemblyMeta.lgas} LGAs in ${data.selectedState?.name} · election: 6 Feb 2027 (conducted by INEC) · All ${slates.length} party ballots loaded.`
+                  : `993 state constituencies across 36 states · election: 6 Feb 2027 (conducted by INEC) · Click any party slate to inspect platform, leadership & constituency schedule.`}
+            </p>
+          </div>
+          <div className="flex items-center gap-4">
+            {!isFct && (
+              <div className="text-right">
+                <span className="label-caps block">Seats called</span>
+                <span className="font-mono text-[26px] font-bold leading-none tabular-nums text-foreground">
+                  {called} <span className="text-[14px] font-normal text-muted-foreground">/ {totalSeats}</span>
+                </span>
+              </div>
+            )}
+            <ShareButton
+              scope={shareScope}
+              id={shareId}
+              tier="assembly"
+              title={(data.selectedState ? data.selectedState.name + " · " : "") + "State House of Assembly"}
+            />
+          </div>
+        </div>
+
+        {!isFct && (
+          <>
+            <div className="mt-5">
+              <div className="flex h-2.5 w-full overflow-hidden rounded-xs bg-muted">
+                {byParty.map((row) =>
+                  row.won > 0 ? (
+                    <div
+                      key={row.party}
+                      style={{ width: (row.won / Math.max(1, totalSeats)) * 100 + "%", backgroundColor: PARTY_BY_ID[row.party]?.color ?? "#38bdf8" }}
+                      title={row.party + ": " + row.won + " seats"}
+                    />
+                  ) : null,
+                )}
+              </div>
+              <div className="mt-2 flex items-center justify-between text-[12px] text-muted-foreground">
+                <span>{called > 0 ? called + " of " + totalSeats + " seats citizen-verified" : "Awaiting Election Day reports (6 Feb 2027)"}</span>
+                <span className="font-mono tabular-nums">{fmt(scopeTally.reported)} / {fmt(scopeTally.puTotal)} PUs</span>
+              </div>
+            </div>
+
+            <div className="mt-4 divide-y divide-border/80 rounded-md border border-border bg-background/40">
+              {partyRows.map((row) => {
+                const party = PARTY_BY_ID[row.party];
+                const slate = slates.find((s) => s.party === row.party);
+                return (
+                  <button
+                    key={row.party}
+                    type="button"
+                    onClick={() => {
+                      if (!slate || !onSelectCandidate) return;
+                      onSelectCandidate({
+                        candidate: slate,
+                        tier: "assembly",
+                        raceLabel: data.race.label,
+                        stateName: data.selectedState?.name ?? "36 States (993 Seats)",
+                        votes: scopeTally.votes[row.party] ?? 0,
+                        totalValid: scopeTally.totalValid,
+                      });
+                    }}
+                    className="group flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <PartyLogo id={row.party} size={24} />
+                      <div className="min-w-0">
+                        <span className="block truncate text-[13px] font-semibold text-foreground group-hover:text-info">
+                          {party?.name ?? row.party}
+                        </span>
+                        <span className="text-[11px] font-medium text-muted-foreground">
+                          {row.party} · {totalSeats} seats ballot
+                        </span>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right font-mono tabular-nums">
+                      <span className="text-[14px] font-bold text-foreground">{row.won}</span>
+                      <span className="ml-1 font-sans text-[11.5px] text-muted-foreground">seats</span>
+                      {row.leading > 0 && (
+                        <span className="ml-2 text-[11px] text-muted-foreground">+{row.leading} leading</span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </section>
+    );
+  }
+
+  // 2. SENATE & HOUSE OF REPS
   if (tier === "senate" || tier === "reps") {
     const seats = data.seats;
     const totalSeats = seats?.totalSeats ?? (tier === "senate" ? 109 : 360);
@@ -238,7 +381,7 @@ export default function HeroScoreboard({
     const rightP = byParty[1]?.party ?? (leftP === "PDP" ? "APC" : "PDP");
     const leftWon = byParty.find((x) => x.party === leftP)?.won ?? 0;
     const rightWon = byParty.find((x) => x.party === rightP)?.won ?? 0;
-    const leftColor = PARTY_BY_ID[leftP]?.color ?? "#0ea5e9";
+    const leftColor = PARTY_BY_ID[leftP]?.color ?? "#38bdf8";
     const rightColor = PARTY_BY_ID[rightP]?.color ?? "#ef4444";
 
     const partyRows =
@@ -254,52 +397,64 @@ export default function HeroScoreboard({
           ];
 
     return (
-      <section className="rounded-[22px] border border-white/[0.08] bg-[#0e1420] p-5 sm:p-6">
+      <section className="rounded-lg border border-border bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-[24px] font-bold tracking-tight text-white sm:text-[30px]">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-[22px] font-bold tracking-tight text-foreground sm:text-[26px]">
                 {tier === "senate" ? "Nigerian Senate results" : "House of Representatives results"}
                 {data.selectedState ? " · " + data.selectedState.name : ""}
               </h1>
               {data.selectedState && (
                 <button
+                  type="button"
                   onClick={onClearState}
-                  className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-white/[0.14] hover:text-white"
+                  className="cursor-pointer rounded-sm border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent"
                 >
                   All Nigeria ×
                 </button>
               )}
             </div>
-            <p className="mt-1 text-[13px] text-slate-400">
-              Unofficial citizen-monitored results · {totalSeats} seats total · <span className="font-semibold text-white">{threshold}</span> needed for majority
+            <p className="mt-1 text-[12.5px] text-muted-foreground">
+              Unofficial citizen-monitored results · {totalSeats} seats total ·{" "}
+              <span className="font-mono font-semibold text-foreground">{threshold}</span> needed for majority
+              {tier === "reps" && (
+                <>
+                  {" · "}
+                  <span className="text-amber-300/90">
+                    {data.selectedState?.code === "NI"
+                      ? "10 Niger State constituencies pending INEC list"
+                      : "350/360 candidate lists loaded (Niger State pending)"}
+                  </span>
+                </>
+              )}
             </p>
           </div>
           <ShareButton scope={shareScope} id={shareId} tier={tier} title={(tier === "senate" ? "Senate" : "House of Reps") + " results"} />
         </div>
 
-        <div className="mt-6 flex items-end justify-between gap-4">
+        <div className="mt-5 flex items-end justify-between gap-4 border-t border-border pt-5">
           <div className="flex items-baseline gap-2.5">
-            <span className="text-[48px] font-extrabold leading-none tracking-tight tabular-nums sm:text-[64px]" style={{ color: leftColor }}>
+            <span className="font-mono text-[42px] font-bold leading-none tabular-nums sm:text-[56px]" style={{ color: leftColor }}>
               {leftWon}
             </span>
             <div>
-              <span className="block text-[18px] font-bold tracking-tight text-white sm:text-[22px]">{leftP}</span>
-              <span className="hidden text-[11.5px] text-slate-400 sm:block">{PARTY_BY_ID[leftP]?.name}</span>
+              <span className="block text-[16px] font-bold tracking-tight text-foreground sm:text-[20px]">{leftP}</span>
+              <span className="hidden text-[11.5px] text-muted-foreground sm:block">{PARTY_BY_ID[leftP]?.name}</span>
             </div>
           </div>
 
           <div className="hidden text-center sm:block">
-            <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Majority</span>
-            <span className="text-[22px] font-bold tabular-nums text-white">{threshold}</span>
+            <span className="label-caps block">Majority</span>
+            <span className="font-mono text-[20px] font-bold tabular-nums text-foreground">{threshold}</span>
           </div>
 
           <div className="flex items-baseline gap-2.5 text-right">
             <div>
-              <span className="block text-[18px] font-bold tracking-tight text-white sm:text-[22px]">{rightP}</span>
-              <span className="hidden text-[11.5px] text-slate-400 sm:block">{PARTY_BY_ID[rightP]?.name}</span>
+              <span className="block text-[16px] font-bold tracking-tight text-foreground sm:text-[20px]">{rightP}</span>
+              <span className="hidden text-[11.5px] text-muted-foreground sm:block">{PARTY_BY_ID[rightP]?.name}</span>
             </div>
-            <span className="text-[48px] font-extrabold leading-none tracking-tight tabular-nums sm:text-[64px]" style={{ color: rightColor }}>
+            <span className="font-mono text-[42px] font-bold leading-none tabular-nums sm:text-[56px]" style={{ color: rightColor }}>
               {rightWon}
             </span>
           </div>
@@ -322,27 +477,25 @@ export default function HeroScoreboard({
           }
         />
 
-        <div className="mt-5 divide-y divide-white/[0.06] rounded-[16px] border border-white/[0.07] bg-white/[0.02]">
+        <div className="mt-5 divide-y divide-border/80 rounded-md border border-border bg-background/40">
           {partyRows.map((row) => {
             const party = PARTY_BY_ID[row.party];
             return (
               <div key={row.party} className="flex items-center justify-between gap-3 px-4 py-2.5">
                 <div className="flex min-w-0 items-center gap-3">
-                  <PartyLogo id={row.party} size={28} />
+                  <PartyLogo id={row.party} size={24} />
                   <div className="min-w-0">
-                    <span className="block truncate text-[13.5px] font-semibold text-white">
+                    <span className="block truncate text-[13px] font-semibold text-foreground">
                       {party?.name ?? row.party}
                     </span>
-                    <span className="text-[11px] font-medium text-slate-500">{row.party}</span>
+                    <span className="text-[11px] font-medium text-muted-foreground">{row.party}</span>
                   </div>
                 </div>
-                <div className="shrink-0 text-right tabular-nums">
-                  <span className="text-[15px] font-bold text-white">{row.won}</span>
-                  <span className="ml-1 text-[12px] text-slate-400">seats</span>
+                <div className="shrink-0 text-right font-mono tabular-nums">
+                  <span className="text-[14px] font-bold text-foreground">{row.won}</span>
+                  <span className="ml-1 font-sans text-[11.5px] text-muted-foreground">seats</span>
                   {row.leading > 0 && (
-                    <span className="ml-2 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10.5px] text-slate-300">
-                      +{row.leading} leading
-                    </span>
+                    <span className="ml-2 text-[11px] text-muted-foreground">+{row.leading} leading</span>
                   )}
                 </div>
               </div>
@@ -361,21 +514,22 @@ export default function HeroScoreboard({
 
     if (data.selectedState && data.race.status === "none") {
       return (
-        <section className="rounded-[22px] border border-white/[0.08] bg-[#0e1420] p-5 sm:p-6">
+        <section className="rounded-lg border border-border bg-card p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-[24px] font-bold tracking-tight text-white sm:text-[28px]">
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-[22px] font-bold tracking-tight text-foreground sm:text-[26px]">
                   Governorship · {data.selectedState.name}
                 </h1>
                 <button
+                  type="button"
                   onClick={onClearState}
-                  className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-white/[0.14] hover:text-white"
+                  className="cursor-pointer rounded-sm border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent"
                 >
                   All 28 states ×
                 </button>
               </div>
-              <p className="mt-2 max-w-2xl text-[13.5px] text-slate-300">{data.race.note}</p>
+              <p className="mt-2 max-w-2xl text-[13px] text-muted-foreground">{data.race.note}</p>
             </div>
           </div>
         </section>
@@ -391,31 +545,33 @@ export default function HeroScoreboard({
       const u1 = sp?.candidates.find((x) => x.party === c1.party)?.units ?? 0;
       const u2 = sp?.candidates.find((x) => x.party === c2.party)?.units ?? 0;
       const th = sp?.threshold ?? null;
-      const units = sp?.units ?? data.selectedState.lgas.length;
+      const fallbackLgas = ASSEMBLY.states[data.selectedState.code]?.lgas ?? data.selectedState.lgas.length;
+      const units = sp?.units && sp.units > 0 ? sp.units : fallbackLgas;
 
       return (
-        <section className="rounded-[22px] border border-white/[0.08] bg-[#0e1420] p-4 sm:p-6">
+        <section className="rounded-lg border border-border bg-card p-4 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-[22px] font-bold tracking-tight text-white sm:text-[28px]">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-[21px] font-bold tracking-tight text-foreground sm:text-[26px]">
                   {data.selectedState.name} Governorship results
                 </h1>
                 <button
+                  type="button"
                   onClick={onClearState}
-                  className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-white/[0.14] hover:text-white"
+                  className="cursor-pointer rounded-sm border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent"
                 >
                   All 28 states ×
                 </button>
               </div>
-              <p className="mt-1 text-[12.5px] text-slate-400">
-                To win: plurality + <span className="font-semibold text-white">≥25% in {th ?? "⅔"} of {units} LGAs</span>
+              <p className="mt-1 text-[12.5px] text-muted-foreground">
+                To win: plurality + <span className="font-semibold text-foreground">≥25% in {th ?? "⅔"} of {units} LGAs</span>
               </p>
             </div>
             <ShareButton scope="state" id={data.selectedState.code} tier="governorship" title={data.selectedState.name + " Governorship"} />
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:gap-4">
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4">
             <CandidatePortraitPanel
               c={c1}
               votes={scopeTally.votes[c1.party] ?? 0}
@@ -424,6 +580,19 @@ export default function HeroScoreboard({
               spreadThreshold={th}
               spreadUnitWord="LGAs"
               align="left"
+              onSelect={() =>
+                onSelectCandidate?.({
+                  candidate: c1,
+                  tier: "governorship",
+                  raceLabel: data.race.label,
+                  stateName: data.selectedState?.name ?? null,
+                  votes: scopeTally.votes[c1.party] ?? 0,
+                  totalValid: scopeTally.totalValid,
+                  spreadUnits: u1,
+                  spreadThreshold: th,
+                  spreadUnitWord: "LGAs",
+                })
+              }
             />
             <CandidatePortraitPanel
               c={c2}
@@ -433,12 +602,25 @@ export default function HeroScoreboard({
               spreadThreshold={th}
               spreadUnitWord="LGAs"
               align="right"
+              onSelect={() =>
+                onSelectCandidate?.({
+                  candidate: c2,
+                  tier: "governorship",
+                  raceLabel: data.race.label,
+                  stateName: data.selectedState?.name ?? null,
+                  votes: scopeTally.votes[c2.party] ?? 0,
+                  totalValid: scopeTally.totalValid,
+                  spreadUnits: u2,
+                  spreadThreshold: th,
+                  spreadUnitWord: "LGAs",
+                })
+              }
             />
           </div>
 
           <SplitThresholdBar
             leftCount={u1}
-            leftColor={PARTY_BY_ID[c1.party]?.color ?? "#0ea5e9"}
+            leftColor={PARTY_BY_ID[c1.party]?.color ?? "#38bdf8"}
             leftLabel={c1.party + " · " + u1 + " LGAs ≥25%"}
             rightCount={u2}
             rightColor={PARTY_BY_ID[c2.party]?.color ?? "#10b981"}
@@ -468,21 +650,21 @@ export default function HeroScoreboard({
           ];
 
     return (
-      <section className="rounded-[22px] border border-white/[0.08] bg-[#0e1420] p-5 sm:p-6">
+      <section className="rounded-lg border border-border bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-[24px] font-bold tracking-tight text-white sm:text-[30px]">
+            <h1 className="text-[22px] font-bold tracking-tight text-foreground sm:text-[26px]">
               Governorship results
             </h1>
-            <p className="mt-1 text-[13px] text-slate-400">
-              28 states on the 6 Feb 2027 ballot · 8 off-cycle states &amp; FCT marked on map · Select any state for candidate tallies
+            <p className="mt-1 text-[12.5px] text-muted-foreground">
+              28 states on the 6 Feb 2027 ballot · 8 off-cycle states &amp; FCT marked on map
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <div className="text-right">
-              <span className="block text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-500">States called</span>
-              <span className="text-[30px] font-extrabold leading-none tabular-nums text-white">
-                {called} <span className="text-[16px] font-semibold text-slate-500">/ {totalGovStates}</span>
+              <span className="label-caps block">States called</span>
+              <span className="font-mono text-[26px] font-bold leading-none tabular-nums text-foreground">
+                {called} <span className="text-[14px] font-normal text-muted-foreground">/ {totalGovStates}</span>
               </span>
             </div>
             <ShareButton scope="national" id="NG" tier="governorship" title="2027 Governorship results" />
@@ -490,7 +672,7 @@ export default function HeroScoreboard({
         </div>
 
         <div className="mt-5">
-          <div className="flex h-3.5 w-full overflow-hidden rounded-full bg-[#1e2636] ring-1 ring-white/[0.08]">
+          <div className="flex h-2.5 w-full overflow-hidden rounded-xs bg-muted">
             {byParty.map((row) =>
               row.won > 0 ? (
                 <div
@@ -501,21 +683,21 @@ export default function HeroScoreboard({
               ) : null,
             )}
           </div>
-          <div className="mt-2 flex items-center justify-between text-[12px] text-slate-400">
+          <div className="mt-2 flex items-center justify-between text-[12px] text-muted-foreground">
             <span>{called > 0 ? called + " of " + totalGovStates + " states citizen-verified" : "Awaiting Election Day reports (6 Feb 2027)"}</span>
-            <span className="tabular-nums">{fmt(scopeTally.reported)} / {fmt(scopeTally.puTotal)} PUs reported</span>
+            <span className="font-mono tabular-nums">{fmt(scopeTally.reported)} / {fmt(scopeTally.puTotal)} PUs</span>
           </div>
         </div>
 
         <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {partyRows.map((row) => (
-            <div key={row.party} className="flex items-center justify-between rounded-[14px] border border-white/[0.07] bg-white/[0.02] px-3.5 py-2.5">
+            <div key={row.party} className="flex items-center justify-between rounded-md border border-border bg-background/40 px-3.5 py-2.5">
               <div className="flex items-center gap-2.5">
-                <PartyLogo id={row.party} size={24} />
-                <span className="text-[13px] font-bold text-white">{row.party}</span>
+                <PartyLogo id={row.party} size={22} />
+                <span className="text-[13px] font-bold text-foreground">{row.party}</span>
               </div>
-              <span className="text-[14px] font-bold tabular-nums text-white">
-                {row.won} <span className="text-[11px] font-normal text-slate-400">states</span>
+              <span className="font-mono text-[13.5px] font-bold tabular-nums text-foreground">
+                {row.won} <span className="font-sans text-[11px] font-normal text-muted-foreground">states</span>
               </span>
             </div>
           ))}
@@ -524,7 +706,7 @@ export default function HeroScoreboard({
     );
   }
 
-  // 4. PRESIDENTIAL — Hero Broadcast Scoreboard (ABC News + Google/AP fusion)
+  // 4. PRESIDENTIAL — Broadcast Scoreboard Desk
   const ranked = rankCandidates(data.race.candidates, scopeTally);
   const c1 = ranked[0];
   const c2 = ranked[1];
@@ -538,40 +720,50 @@ export default function HeroScoreboard({
   const u2 = spread?.candidates.find((x) => x.party === c2?.party)?.units ?? 0;
 
   return (
-    <section className="rounded-[22px] border border-white/[0.08] bg-[#0e1420] p-4 sm:p-6">
+    <section className="rounded-lg border border-border bg-card p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[22px] font-bold tracking-tight text-white sm:text-[30px]">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-[22px] font-bold tracking-tight text-foreground sm:text-[26px]">
               Presidential results{data.selectedState ? " · " + data.selectedState.name : ""}
             </h1>
             {data.selectedState && (
               <button
+                type="button"
                 onClick={onClearState}
-                className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-white/[0.14] hover:text-white"
+                className="cursor-pointer rounded-sm border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent"
               >
                 All Nigeria ×
               </button>
             )}
           </div>
-          <p className="mt-1 text-[12.5px] text-slate-400">
-            To win: <span className="font-semibold text-white">plurality + 25% in 24 of 37</span> (36 states + FCT)
+          <p className="mt-1 text-[12.5px] text-muted-foreground">
+            To win: plurality + <span className="font-semibold text-foreground">≥25% in 24 of 37</span> (36 states + FCT)
+            <span className="mx-2 text-border">·</span>
+            <span className="font-mono tabular-nums">
+              {fmt(scopeTally.verified)} verified · {fmt(scopeTally.pending)} pending · {fmt(scopeTally.disputed)} disputed
+            </span>
           </p>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="hidden rounded-[12px] border border-white/[0.08] bg-white/[0.03] px-3.5 py-1.5 text-right sm:block">
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Needed to win</span>
-            <span className="text-[18px] font-extrabold leading-tight tabular-nums text-white">
-              24 <span className="text-[11.5px] font-medium text-slate-400">of 37 states ≥25%</span>
+          <div className="hidden border-r border-border pr-3 text-right sm:block">
+            <span className="label-caps block">Reporting</span>
+            <span className="font-mono text-[15px] font-bold tabular-nums text-foreground">
+              {scopeTally.puTotal ? pct(scopeTally.reported, scopeTally.puTotal) : "0.0%"}
             </span>
           </div>
-          <ShareButton scope={shareScope} id={shareId} tier="presidential" title={data.selectedState ? data.selectedState.name + " · Presidential" : "Nigeria Presidential results"} />
+          <ShareButton
+            scope={shareScope}
+            id={shareId}
+            tier="presidential"
+            title={data.selectedState ? data.selectedState.name + " · Presidential" : "Nigeria Presidential results"}
+          />
         </div>
       </div>
 
       {c1 && c2 && (
-        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:mt-5 sm:gap-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:mt-5 sm:gap-4">
           <CandidatePortraitPanel
             c={c1}
             votes={scopeTally.votes[c1.party] ?? 0}
@@ -580,6 +772,19 @@ export default function HeroScoreboard({
             spreadThreshold={threshold}
             spreadUnitWord="states"
             align="left"
+            onSelect={() =>
+              onSelectCandidate?.({
+                candidate: c1,
+                tier: "presidential",
+                raceLabel: data.race.label,
+                stateName: data.selectedState?.name ?? "Nationwide",
+                votes: scopeTally.votes[c1.party] ?? 0,
+                totalValid: scopeTally.totalValid,
+                spreadUnits: u1,
+                spreadThreshold: threshold,
+                spreadUnitWord: "states",
+              })
+            }
           />
           <CandidatePortraitPanel
             c={c2}
@@ -589,6 +794,19 @@ export default function HeroScoreboard({
             spreadThreshold={threshold}
             spreadUnitWord="states"
             align="right"
+            onSelect={() =>
+              onSelectCandidate?.({
+                candidate: c2,
+                tier: "presidential",
+                raceLabel: data.race.label,
+                stateName: data.selectedState?.name ?? "Nationwide",
+                votes: scopeTally.votes[c2.party] ?? 0,
+                totalValid: scopeTally.totalValid,
+                spreadUnits: u2,
+                spreadThreshold: threshold,
+                spreadUnitWord: "states",
+              })
+            }
           />
         </div>
       )}
@@ -596,7 +814,7 @@ export default function HeroScoreboard({
       {c1 && c2 && (
         <SplitThresholdBar
           leftCount={u1}
-          leftColor={PARTY_BY_ID[c1.party]?.color ?? "#0ea5e9"}
+          leftColor={PARTY_BY_ID[c1.party]?.color ?? "#38bdf8"}
           leftLabel={c1.party + " · " + u1 + " states ≥25%"}
           rightCount={u2}
           rightColor={PARTY_BY_ID[c2.party]?.color ?? "#f59e0b"}
@@ -612,23 +830,22 @@ export default function HeroScoreboard({
         />
       )}
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3 text-[12px]">
-        <div className="flex flex-wrap items-center gap-2 text-slate-400">
-          <span className="font-semibold text-slate-200">Others ({others.length} candidates):</span>
-          <span className="font-bold tabular-nums text-white">{fmt(othersVotes)} votes</span>
-          <span className="hidden text-slate-500 sm:inline">
+      {/* Unboxed zero-pill bottom ticker for remaining candidates */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-[12px]">
+        <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
+          <span className="font-medium text-foreground">Others ({others.length})</span>
+          <span className="text-border">·</span>
+          <span className="font-mono font-semibold tabular-nums text-foreground">{fmt(othersVotes)} votes</span>
+          <span className="font-mono tabular-nums">
             ({scopeTally.totalValid ? pct(othersVotes, scopeTally.totalValid) : "0.0%"})
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {others.slice(0, 4).map((c) => (
-            <span
-              key={c.party}
-              className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[11px] text-slate-300"
-            >
-              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: PARTY_BY_ID[c.party]?.color ?? "#94a3b8" }} />
-              <span className="font-semibold">{c.party}</span>
-              <span className="tabular-nums text-slate-400">{fmt(scopeTally.votes[c.party] ?? 0)}</span>
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11.5px] text-muted-foreground">
+          {others.slice(0, 5).map((c) => (
+            <span key={c.party} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className="h-2 w-2 rounded-xs" style={{ backgroundColor: PARTY_BY_ID[c.party]?.color ?? "#94a3b8" }} />
+              <span className="font-semibold text-foreground">{c.party}</span>
+              <span className="font-mono tabular-nums">{fmt(scopeTally.votes[c.party] ?? 0)}</span>
             </span>
           ))}
         </div>

@@ -1,0 +1,230 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Primitive Helpers ──────────────────────────────────────────────
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'lovethmykel@gmail.com';
+    }
+
+    function isValidTier(tier) {
+      return tier in ['presidential', 'governorship', 'senate', 'reps', 'assembly', 'councillorship'];
+    }
+
+    function isValidPuCode(code) {
+      return code is string
+        && code.size() == 12
+        && code.matches('^\\d{2}/\\d{2}/\\d{2}/\\d{3}$');
+    }
+
+    function isOptionalBoundedStr(data, key, maxLen) {
+      return !(key in data)
+        || data[key] == null
+        || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key, minVal, maxVal) {
+      return !(key in data)
+        || data[key] == null
+        || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    // ─── Validation Blueprints ──────────────────────────────────────────
+    function isValidSubmission(data) {
+      return data.keys().hasAll([
+          'id', 'authorUid', 'citizenTag', 'puCode', 'puName', 'stateCode',
+          'stateName', 'lgaCode', 'lgaName', 'wardCode', 'wardName', 'tier',
+          'race', 'votes', 'accredited', 'valid', 'rejected', 'hasVideo',
+          'hasPhoto', 'gpsMatch', 'weight', 'ocrMismatch', 'publicVisibility',
+          'createdAt', 'clientCreatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'authorUid', 'citizenTag', 'puCode', 'puName', 'stateCode',
+          'stateName', 'lgaCode', 'lgaName', 'wardCode', 'wardName', 'tier',
+          'race', 'votes', 'accredited', 'valid', 'rejected', 'hasVideo',
+          'hasPhoto', 'videoSeconds', 'videoHash', 'photoHash', 'photoUrl',
+          'videoUrl', 'photoThumb', 'videoThumb', 'gpsMatch', 'gpsDistanceKm',
+          'weight', 'ocrMismatch', 'ocrConfidence', 'ocrMismatches',
+          'publicVisibility', 'createdAt', 'clientCreatedAt'
+        ])
+        && isValidId(data.id)
+        && data.authorUid is string && data.authorUid.size() <= 128
+        && data.authorUid == request.auth.uid
+        && data.citizenTag is string && data.citizenTag.size() >= 1 && data.citizenTag.size() <= 32
+        && isValidPuCode(data.puCode)
+        && data.puName is string && data.puName.size() >= 1 && data.puName.size() <= 200
+        && data.stateCode is string && data.stateCode.size() == 2 && data.stateCode.matches('^[A-Z]{2}$')
+        && data.stateName is string && data.stateName.size() >= 1 && data.stateName.size() <= 60
+        && data.lgaCode is string && data.lgaCode.size() >= 1 && data.lgaCode.size() <= 10
+        && data.lgaName is string && data.lgaName.size() >= 1 && data.lgaName.size() <= 100
+        && data.wardCode is string && data.wardCode.size() >= 1 && data.wardCode.size() <= 10
+        && data.wardName is string && data.wardName.size() >= 1 && data.wardName.size() <= 100
+        && isValidTier(data.tier)
+        && data.race is string && data.race.size() >= 1 && data.race.size() <= 120
+        && data.votes is map && data.votes.size() <= 30
+        && data.accredited is number && data.accredited >= 0 && data.accredited <= 20000
+        && data.valid is number && data.valid >= 0 && data.valid <= 20000
+        && data.rejected is number && data.rejected >= 0 && data.rejected <= 20000
+        && (data.valid + data.rejected) <= data.accredited
+        && data.hasVideo is bool
+        && data.hasPhoto is bool
+        && isOptionalNumber(data, 'videoSeconds', 0, 120)
+        && isOptionalBoundedStr(data, 'videoHash', 64)
+        && isOptionalBoundedStr(data, 'photoHash', 64)
+        && isOptionalBoundedStr(data, 'photoUrl', 1000)
+        && isOptionalBoundedStr(data, 'videoUrl', 1000)
+        && isOptionalBoundedStr(data, 'photoThumb', 150000)
+        && isOptionalBoundedStr(data, 'videoThumb', 150000)
+        && data.gpsMatch is bool
+        && isOptionalNumber(data, 'gpsDistanceKm', 0, 2000)
+        && data.weight is number && data.weight >= 0 && data.weight <= 100
+        && data.ocrMismatch is bool
+        && isOptionalNumber(data, 'ocrConfidence', 0, 100)
+        && (!('ocrMismatches' in data) || data.ocrMismatches == null || (data.ocrMismatches is list && data.ocrMismatches.size() <= 25 && (data.ocrMismatches.size() == 0 || data.ocrMismatches[0] is map)))
+        && data.publicVisibility == true
+        && data.createdAt == request.time
+        && data.clientCreatedAt is number && data.clientCreatedAt > 0;
+    }
+
+    function isValidSubmissionAdminUpdate(data, oldData) {
+      return data.keys().hasAll([
+          'id', 'authorUid', 'citizenTag', 'puCode', 'puName', 'stateCode',
+          'stateName', 'lgaCode', 'lgaName', 'wardCode', 'wardName', 'tier',
+          'race', 'votes', 'accredited', 'valid', 'rejected', 'hasVideo',
+          'hasPhoto', 'gpsMatch', 'weight', 'ocrMismatch', 'publicVisibility',
+          'createdAt', 'clientCreatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'authorUid', 'citizenTag', 'puCode', 'puName', 'stateCode',
+          'stateName', 'lgaCode', 'lgaName', 'wardCode', 'wardName', 'tier',
+          'race', 'votes', 'accredited', 'valid', 'rejected', 'hasVideo',
+          'hasPhoto', 'videoSeconds', 'videoHash', 'photoHash', 'photoUrl',
+          'videoUrl', 'photoThumb', 'videoThumb', 'gpsMatch', 'gpsDistanceKm',
+          'weight', 'ocrMismatch', 'ocrConfidence', 'ocrMismatches',
+          'publicVisibility', 'adminNote', 'resolvedStatus', 'createdAt', 'clientCreatedAt'
+        ])
+        && data.id == oldData.id
+        && data.authorUid == oldData.authorUid
+        && data.puCode == oldData.puCode
+        && data.createdAt == oldData.createdAt
+        && data.publicVisibility is bool
+        && isOptionalBoundedStr(data, 'adminNote', 280)
+        && (!('resolvedStatus' in data) || data.resolvedStatus == null || data.resolvedStatus in ['open', 'resolved_verified', 'dismissed_spam']);
+    }
+
+    function isValidPulse(data) {
+      return data.keys().hasAll([
+          'id', 'authorUid', 'puCode', 'puName', 'stateCode', 'lga',
+          'tag', 'gpsMatch', 'publicVisibility', 'createdAt', 'clientCreatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'authorUid', 'puCode', 'puName', 'stateCode', 'lga',
+          'tag', 'note', 'gpsMatch', 'publicVisibility', 'createdAt', 'clientCreatedAt'
+        ])
+        && isValidId(data.id)
+        && data.authorUid is string && data.authorUid.size() <= 128
+        && data.authorUid == request.auth.uid
+        && isValidPuCode(data.puCode)
+        && data.puName is string && data.puName.size() >= 1 && data.puName.size() <= 200
+        && data.stateCode is string && data.stateCode.size() == 2 && data.stateCode.matches('^[A-Z]{2}$')
+        && data.lga is string && data.lga.size() >= 1 && data.lga.size() <= 100
+        && data.tag in ['inec_arrived', 'bvas_working', 'bvas_issue', 'late_materials', 'queue_moving', 'incident']
+        && isOptionalBoundedStr(data, 'note', 280)
+        && data.gpsMatch is bool
+        && data.publicVisibility == true
+        && data.createdAt == request.time
+        && data.clientCreatedAt is number && data.clientCreatedAt > 0;
+    }
+
+    function isValidSurvey(data) {
+      return data.keys().hasAll([
+          'id', 'authorUid', 'puCode', 'tier', 'issues',
+          'publicVisibility', 'createdAt', 'clientCreatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'authorUid', 'puCode', 'tier', 'votedFor', 'experience',
+          'issues', 'publicVisibility', 'createdAt', 'clientCreatedAt'
+        ])
+        && isValidId(data.id)
+        && data.authorUid is string && data.authorUid.size() <= 128
+        && data.authorUid == request.auth.uid
+        && isValidPuCode(data.puCode)
+        && isValidTier(data.tier)
+        && isOptionalBoundedStr(data, 'votedFor', 20)
+        && isOptionalBoundedStr(data, 'experience', 40)
+        && data.issues is list && data.issues.size() <= 8
+        && (data.issues.size() == 0 || data.issues[0] is string)
+        && data.publicVisibility == true
+        && data.createdAt == request.time
+        && data.clientCreatedAt is number && data.clientCreatedAt > 0;
+    }
+
+    // ─── Connection Health Ping ─────────────────────────────────────────
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+      allow write: if false;
+    }
+
+    // ─── Public Non-PII Submissions (Immutable Citizen Evidence) ─────────
+    match /submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (resource.data.publicVisibility == true || isAdmin());
+      allow list: if resource.data.publicVisibility == true || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(submissionId)
+        && isValidSubmission(incoming())
+        && incoming().id == submissionId;
+      allow update: if isAdmin() && isValidId(submissionId) && isValidSubmissionAdminUpdate(incoming(), resource.data);
+      allow delete: if isAdmin() && isValidId(submissionId);
+    }
+
+    // ─── Public Election-Day Pulse Signals (Immutable) ──────────────────
+    match /pulses/{pulseId} {
+      allow get: if isValidId(pulseId) && (resource.data.publicVisibility == true || isAdmin());
+      allow list: if resource.data.publicVisibility == true || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(pulseId)
+        && isValidPulse(incoming())
+        && incoming().id == pulseId;
+      allow update: if isAdmin() && isValidId(pulseId) && incoming().id == resource.data.id && incoming().authorUid == resource.data.authorUid && incoming().createdAt == resource.data.createdAt && incoming().publicVisibility is bool;
+      allow delete: if isAdmin() && isValidId(pulseId);
+    }
+
+    // ─── Anonymous Exit Surveys (Immutable) ─────────────────────────────
+    match /exit_surveys/{surveyId} {
+      allow get: if isValidId(surveyId) && (resource.data.publicVisibility == true || isAdmin());
+      allow list: if resource.data.publicVisibility == true || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(surveyId)
+        && isValidSurvey(incoming())
+        && incoming().id == surveyId;
+      allow update: if isAdmin() && isValidId(surveyId) && incoming().id == resource.data.id && incoming().authorUid == resource.data.authorUid && incoming().createdAt == resource.data.createdAt && incoming().publicVisibility is bool;
+      allow delete: if isAdmin() && isValidId(surveyId);
+    }
+  }
+}
