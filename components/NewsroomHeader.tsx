@@ -123,7 +123,7 @@ export function NewsroomHeader({
             <Emblem size={30} />
             <span className="flex flex-col leading-tight">
               <span className="text-[16px] font-bold tracking-tight text-white">weRev</span>
-              <span className="hidden text-[10.5px] font-medium text-emerald-100/70 sm:inline">
+              <span className="text-[9.5px] font-medium text-emerald-100/70 sm:text-[10.5px]">
                 Nigeria Election Intelligence
               </span>
             </span>

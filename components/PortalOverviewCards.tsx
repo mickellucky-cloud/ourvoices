@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useMemo } from "react";
 import { motion } from "motion/react";
@@ -133,32 +134,32 @@ export function PortalHero({
   demoMode: boolean;
 }) {
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#05120c]/70 px-5 py-6 sm:px-7 sm:py-7">
+    <section className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#05120c]/70 px-4 py-4 sm:px-7 sm:py-7">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#10e87a]/10 blur-3xl"
       />
-      <div className="relative grid items-center gap-6 lg:grid-cols-[1.18fr_0.82fr]">
+      <div className="relative grid items-center gap-5 lg:grid-cols-[1.18fr_0.82fr] lg:gap-6">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#10e87a]/35 bg-[#10e87a]/10 px-3 py-1 text-[11.5px] font-semibold text-[#2ee88d]">
-            <Radio className="h-3.5 w-3.5" />
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#10e87a]/35 bg-[#10e87a]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#2ee88d] sm:gap-2 sm:px-3 sm:py-1 sm:text-[11.5px]">
+            <Radio className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
             <span>{demoMode ? "Demo 2027 Simulation" : "Live 2027 Elections"}</span>
           </div>
 
-          <h1 className="mt-4 max-w-2xl text-[34px] font-bold leading-[1.06] tracking-[-0.03em] text-white sm:text-[46px] lg:text-[50px]">
+          <h1 className="mt-2.5 max-w-2xl text-[30px] font-bold leading-[1.06] tracking-[-0.03em] text-white sm:mt-4 sm:text-[46px] lg:text-[50px]">
             Election results,
             <br />
             from <span className="text-[#10e87a]">polling unit</span> to nation
           </h1>
 
-          <p className="mt-3 max-w-xl text-[14px] leading-relaxed text-slate-300/90 sm:text-[15px]">
+          <p className="mt-2 max-w-xl text-[13px] leading-snug text-slate-300/90 sm:mt-3 sm:text-[15px] sm:leading-relaxed">
             Real-time, transparent and credible election intelligence across Nigeria.
           </p>
 
           {/* Primary full-width mobile CTA matching mobile reference */}
           <Link
             href="/miniapp"
-            className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#0fd876] via-[#10e87a] to-[#08cb6c] px-6 text-[14.5px] font-bold text-[#031a0f] shadow-[0_10px_28px_-8px_rgba(16,232,122,0.6)] transition-all hover:brightness-105 active:scale-[0.98] sm:hidden"
+            className="mt-3.5 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#0fd876] via-[#10e87a] to-[#08cb6c] px-5 text-[14px] font-bold text-[#031a0f] shadow-[0_10px_28px_-8px_rgba(16,232,122,0.6)] transition-all hover:brightness-105 active:scale-[0.98] sm:hidden"
           >
             <FileText className="h-4 w-4 stroke-[2.2]" />
             <span>Report Polling-Unit Results</span>
@@ -166,43 +167,43 @@ export function PortalHero({
           </Link>
 
           {/* Unified 3-stat horizontal bar */}
-          <div className="mt-5 grid max-w-[540px] grid-cols-3 divide-x divide-white/10 rounded-xl border border-white/12 bg-[#07140e]/85 backdrop-blur-md">
-            <div className="flex items-center gap-2.5 px-3 py-3 sm:px-4">
+          <div className="mt-3.5 grid max-w-[540px] grid-cols-3 divide-x divide-white/10 rounded-xl border border-white/12 bg-[#07140e]/85 backdrop-blur-md sm:mt-5">
+            <div className="flex flex-col items-center gap-0.5 px-2 py-2.5 text-center sm:flex-row sm:items-center sm:gap-2.5 sm:px-4 sm:py-3 sm:text-left">
               <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#10e87a]/12 text-[#10e87a] sm:flex">
                 <Landmark className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <p className="font-mono text-[16px] font-bold leading-none tabular-nums text-white sm:text-[20px]">
+                <p className="font-mono text-[15px] font-bold leading-none tabular-nums text-white sm:text-[20px]">
                   {fmt(totals.pollingUnits)}
                 </p>
-                <p className="mt-1 truncate text-[10.5px] text-slate-400">
+                <p className="mt-1 truncate text-[10px] text-slate-400 sm:text-[10.5px]">
                   <span className="sm:hidden">Polling Units</span>
                   <span className="hidden sm:inline">INEC Polling Units</span>
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 px-3 py-3 sm:px-4">
+            <div className="flex flex-col items-center gap-0.5 px-2 py-2.5 text-center sm:flex-row sm:items-center sm:gap-2.5 sm:px-4 sm:py-3 sm:text-left">
               <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#10e87a]/12 text-[#10e87a] sm:flex">
                 <MapPin className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <p className="font-mono text-[16px] font-bold leading-none tabular-nums text-white sm:text-[20px]">
+                <p className="font-mono text-[15px] font-bold leading-none tabular-nums text-white sm:text-[20px]">
                   {fmt(totals.lgas)}
                 </p>
-                <p className="mt-1 truncate text-[10.5px] text-slate-400">LGAs</p>
+                <p className="mt-1 truncate text-[10px] text-slate-400 sm:text-[10.5px]">LGAs</p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 px-3 py-3 sm:px-4">
+            <div className="flex flex-col items-center gap-0.5 px-2 py-2.5 text-center sm:flex-row sm:items-center sm:gap-2.5 sm:px-4 sm:py-3 sm:text-left">
               <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#10e87a]/12 text-[#10e87a] sm:flex">
                 <Building2 className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <p className="font-mono text-[16px] font-bold leading-none tabular-nums text-white sm:text-[20px]">
+                <p className="font-mono text-[15px] font-bold leading-none tabular-nums text-white sm:text-[20px]">
                   {fmt(totals.wards)}
                 </p>
-                <p className="mt-1 truncate text-[10.5px] text-slate-400">Wards</p>
+                <p className="mt-1 truncate text-[10px] text-slate-400 sm:text-[10.5px]">Wards</p>
               </div>
             </div>
           </div>
@@ -218,22 +219,22 @@ export function PortalHero({
 
 function FrostedBallotBoxVisual() {
   return (
-    <div className="relative flex h-28 w-28 shrink-0 items-center justify-center">
+    <div className="relative flex h-24 w-24 shrink-0 items-center justify-center sm:h-32 sm:w-32">
       <div
         aria-hidden="true"
-        className="absolute inset-1 rounded-full bg-[#10e87a]/15 blur-xl"
+        className="pointer-events-none absolute inset-x-3 bottom-1 h-5 rounded-full bg-[#10e87a]/22 blur-xl"
       />
-      <div className="relative flex h-24 w-24 flex-col items-center justify-center rounded-2xl border border-white/15 bg-gradient-to-b from-white/15 via-white/[0.06] to-[#081d13] shadow-[inset_0_1px_1px_rgba(255,255,255,0.28),0_18px_36px_-12px_rgba(0,0,0,0.8)] backdrop-blur-md">
-        <div className="mb-1.5 flex h-5 w-11 -translate-y-2 rotate-[-8deg] items-center justify-center rounded-sm border border-white/40 bg-white/90 shadow-md">
-          <FileText className="h-3 w-3 text-[#064e3b]" />
-        </div>
-        <div className="h-1 w-12 rounded-full bg-black/55 ring-1 ring-white/20" />
-        <div className="mt-2.5 flex items-center gap-1 rounded-md border border-[#10e87a]/35 bg-[#04180e]/90 px-2 py-0.5">
-          <span className="h-2.5 w-1 bg-[#10e87a]" />
-          <span className="h-2.5 w-1 bg-white" />
-          <span className="h-2.5 w-1 bg-[#10e87a]" />
-          <span className="ml-0.5 font-mono text-[9.5px] font-bold tracking-wider text-white">INEC</span>
-        </div>
+      <div className="relative h-full w-full">
+        <Image
+          src="/images/inec-ballot-box.png"
+          alt="Frosted INEC ballot box with a ballot paper being inserted"
+          fill
+          sizes="(max-width: 640px) 96px, 128px"
+          quality={95}
+          priority
+          referrerPolicy="no-referrer"
+          className="object-contain drop-shadow-[0_12px_20px_rgba(0,0,0,0.55)]"
+        />
       </div>
     </div>
   );
@@ -276,13 +277,13 @@ export function PortalResultsCard({
   }
 
   return (
-    <section className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#07140e]/92 p-5 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3.5">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#10e87a]/30 bg-[#10e87a]/10 text-[#10e87a]">
-            <Landmark className="h-4 w-4" />
+    <section className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#07140e]/92 p-4 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3 sm:pb-3.5">
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#10e87a]/30 bg-[#10e87a]/10 text-[#10e87a] sm:h-8 sm:w-8">
+            <Landmark className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </span>
-          <h2 className="text-[17px] font-bold tracking-tight text-white">
+          <h2 className="text-[15.5px] font-bold tracking-tight text-white sm:text-[17px]">
             {TIER_RESULT_TITLES[tier]}
             {data.selectedState ? ` · ${data.selectedState.name}` : ""}
           </h2>
@@ -298,22 +299,42 @@ export function PortalResultsCard({
               All states ×
             </button>
           )}
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-300">
-            <XCircle className="h-3.5 w-3.5 text-slate-400" />
+          <span className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-medium text-slate-300 sm:gap-1.5 sm:px-2.5 sm:py-1 sm:text-[11px]">
+            <XCircle className="h-3 w-3 text-slate-400 sm:h-3.5 sm:w-3.5" />
             No results yet
           </span>
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col items-center justify-center gap-5 py-6 text-center sm:flex-row sm:text-left">
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 py-4 text-center sm:flex-row sm:gap-5 sm:py-6 sm:text-left">
         <FrostedBallotBoxVisual />
         <div className="hidden h-20 w-px bg-white/10 sm:block" aria-hidden="true" />
         <div className="max-w-xs">
-          <h3 className="text-[17px] font-bold tracking-tight text-white">No verified results yet</h3>
-          <p className="mt-1.5 text-[13px] leading-relaxed text-slate-400">
+          <h3 className="text-[15.5px] font-bold tracking-tight text-white sm:text-[17px]">No verified results yet</h3>
+          <p className="mt-1 text-[12px] leading-relaxed text-slate-400 sm:mt-1.5 sm:text-[13px]">
             Results will appear here once verified reports are submitted from polling units.
           </p>
         </div>
+      </div>
+
+      {/* Compact mobile status legend matching iPhone reference */}
+      <div className="mt-1 flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-[10.5px] text-slate-300 sm:hidden">
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2 w-2 rounded-full bg-[#10e87a]" />
+          Verified
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2 w-2 rounded-full bg-sky-400" />
+          Leading
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2 w-2 rounded-full bg-amber-400" />
+          Disputed
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2 w-2 rounded-full bg-slate-500" />
+          No Results
+        </span>
       </div>
     </section>
   );
@@ -532,10 +553,11 @@ export function FieldSignalsCard({
 
   const rows: { label: string; value: number; dotColor: string }[] = [
     { label: "INEC Arrival", value: counts?.inec_arrived ?? 0, dotColor: "bg-amber-400" },
-    { label: "Queue Movement", value: counts?.queue_moving ?? 0, dotColor: "bg-orange-400" },
-    { label: "BVAS Working", value: counts?.bvas_working ?? 0, dotColor: "bg-amber-400" },
-    { label: "Incidents", value: (counts?.incident ?? 0) + (counts?.bvas_issue ?? 0), dotColor: "bg-rose-400" },
+    { label: "Queue Movement", value: counts?.queue_moving ?? 0, dotColor: "bg-sky-400" },
+    { label: "BVAS Working", value: counts?.bvas_working ?? 0, dotColor: "bg-[#10e87a]" },
+    { label: "BVAS Issue", value: counts?.bvas_issue ?? 0, dotColor: "bg-orange-400" },
     { label: "Late Materials", value: counts?.late_materials ?? 0, dotColor: "bg-amber-400" },
+    { label: "Incidents", value: counts?.incident ?? 0, dotColor: "bg-rose-400" },
   ];
 
   return (

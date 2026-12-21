@@ -104,34 +104,34 @@ export default function CandidateDirectory({
 
   return (
     <section id="directory" className="rounded-2xl border border-white/10 bg-[#07140e]/92 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 px-5 py-4">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/10 px-4 py-4 sm:gap-4 sm:px-5">
         <div>
           <p className="label-caps flex items-center gap-1.5 text-[#2ee88d]">
             <Users className="h-3.5 w-3.5" />
             2027 INEC Candidate &amp; Slate Directory
           </p>
-          <h2 className="mt-1 text-[18px] font-bold tracking-tight text-white sm:text-[20px]">
+          <h2 className="mt-1 text-[17.5px] font-bold tracking-tight text-white sm:text-[20px]">
             Candidates, Portraits &amp; Verified Bios
           </h2>
-          <p className="mt-0.5 text-[12.5px] text-slate-400">
+          <p className="mt-0.5 text-[12px] leading-relaxed text-slate-400 sm:text-[12.5px]">
             Tap any candidate or ticket across Presidential, Governorship (28 states), Senate (109 districts), House of Reps (360 seats), and State Assembly (993 seats) to open their profile.
           </p>
         </div>
 
-        <div className="flex items-center gap-4 text-right font-mono text-[11.5px] tabular-nums text-slate-400">
-          <div>
-            <span className="block text-[15px] font-bold text-white">{fmt(entries.length)}</span>
+        <div className="flex w-full items-center gap-5 border-t border-white/10 pt-3 font-mono text-[11px] tabular-nums text-slate-400 sm:w-auto sm:justify-end sm:border-t-0 sm:pt-0 sm:text-right sm:text-[11.5px]">
+          <div className="flex items-baseline gap-1.5 sm:block">
+            <span className="text-[15px] font-bold text-white sm:block">{fmt(entries.length)}</span>
             <span>Entries</span>
           </div>
-          <div className="border-l border-white/10 pl-4">
-            <span className="block text-[15px] font-bold text-[#2ee88d]">{fmt(portraitCount)}</span>
+          <div className="flex items-baseline gap-1.5 border-l border-white/10 pl-4 sm:block">
+            <span className="text-[15px] font-bold text-[#2ee88d] sm:block">{fmt(portraitCount)}</span>
             <span>Photo Portraits</span>
           </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-black/20 px-5 py-3">
-        <div className="inline-flex flex-wrap rounded-full border border-white/10 bg-[#030a07]/70 p-0.5">
+      <div className="flex flex-col gap-2.5 border-b border-white/10 bg-black/20 px-4 py-3 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="no-scrollbar flex w-full items-center gap-1 overflow-x-auto rounded-xl border border-white/10 bg-[#030a07]/70 p-1 lg:w-auto">
           {(
             [
               ["presidential", "Presidential (19)"],
@@ -150,7 +150,7 @@ export default function CandidateDirectory({
                 setLimit(18);
               }}
               className={cn(
-                "cursor-pointer rounded-full px-3 py-1 text-[12px] font-semibold transition-colors",
+                "shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1 text-[11.5px] font-semibold transition-colors sm:text-[12px]",
                 scope === id ? "bg-[#10e87a] text-[#031a0f] shadow-sm" : "text-slate-300 hover:text-white",
               )}
             >
@@ -159,8 +159,8 @@ export default function CandidateDirectory({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative w-full sm:w-52">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               value={search}
@@ -169,59 +169,61 @@ export default function CandidateDirectory({
                 setLimit(18);
               }}
               placeholder="Search name, district, party..."
-              className="h-8 w-52 pl-8 text-[12px]"
+              className="h-8 w-full pl-8 text-[12px]"
             />
           </div>
 
-          {scope !== "presidential" && (
+          <div className="flex items-center gap-2">
+            {scope !== "presidential" && (
+              <select
+                value={filterState}
+                onChange={(e) => {
+                  setFilterState(e.target.value);
+                  setLimit(18);
+                }}
+                aria-label="Filter directory by state"
+                className="h-8 min-w-0 flex-1 rounded-md border border-input bg-card px-2.5 text-[12px] text-foreground outline-none focus:border-info sm:flex-none"
+              >
+                <option value="">All states</option>
+                {STATES.map((s) => (
+                  <option key={s.code} value={s.code}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            )}
+
             <select
-              value={filterState}
+              value={filterParty}
               onChange={(e) => {
-                setFilterState(e.target.value);
+                setFilterParty(e.target.value);
                 setLimit(18);
               }}
-              aria-label="Filter directory by state"
-              className="h-8 rounded-md border border-input bg-card px-2.5 text-[12px] text-foreground outline-none focus:border-info"
+              aria-label="Filter directory by party"
+              className="h-8 min-w-0 flex-1 rounded-md border border-input bg-card px-2.5 text-[12px] text-foreground outline-none focus:border-info sm:flex-none"
             >
-              <option value="">All states</option>
-              {STATES.map((s) => (
-                <option key={s.code} value={s.code}>
-                  {s.name}
+              <option value="">All 22 parties</option>
+              {PARTIES.map((p) => (
+                <option key={p.acronym} value={p.acronym}>
+                  {p.acronym} · {p.name}
                 </option>
               ))}
             </select>
-          )}
 
-          <select
-            value={filterParty}
-            onChange={(e) => {
-              setFilterParty(e.target.value);
-              setLimit(18);
-            }}
-            aria-label="Filter directory by party"
-            className="h-8 rounded-md border border-input bg-card px-2.5 text-[12px] text-foreground outline-none focus:border-info"
-          >
-            <option value="">All 22 parties</option>
-            {PARTIES.map((p) => (
-              <option key={p.acronym} value={p.acronym}>
-                {p.acronym} · {p.name}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            onClick={() => setPortraitsOnly((v) => !v)}
-            className={cn(
-              "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-[12px] font-medium transition-colors",
-              portraitsOnly
-                ? "border-verified/45 bg-verified/15 text-emerald-200"
-                : "border-input bg-card text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            Photos only
-          </button>
+            <button
+              type="button"
+              onClick={() => setPortraitsOnly((v) => !v)}
+              className={cn(
+                "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-[12px] font-medium transition-colors",
+                portraitsOnly
+                  ? "border-verified/45 bg-verified/15 text-emerald-200"
+                  : "border-input bg-card text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Photos only
+            </button>
+          </div>
         </div>
       </div>
 

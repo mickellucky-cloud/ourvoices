@@ -433,10 +433,10 @@ export default function Portal() {
           onInspectPU={(code) => setPuInspect({ code, tier })}
         />
 
-        <main className="mx-auto max-w-[1440px] space-y-5 px-3.5 pb-10 pt-4 sm:px-6 sm:pt-5">
-          {/* Mobile Horizontal Tier Bar (desktop tier selector lives cleanly in Header) */}
-          <div className="-mx-3.5 border-b border-white/10 px-3.5 pb-2.5 lg:hidden">
-            <div role="tablist" aria-label="Election tiers" className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+        <main className="mx-auto flex max-w-[1440px] flex-col gap-3.5 px-3.5 pb-10 pt-3 sm:gap-5 sm:px-6 sm:pt-5">
+          {/* Mobile Horizontal Tier Bar — placed directly above the Results card it controls */}
+          <div className="order-2 -mx-3.5 px-3.5 lg:hidden">
+            <div role="tablist" aria-label="Election tiers" className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
               {TIERS.map((item) => {
                 const active = tier === item.id;
                 return (
@@ -450,9 +450,9 @@ export default function Portal() {
                       setConstituency(null);
                     }}
                     className={cn(
-                      "shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors",
+                      "shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-3 py-1 text-[11.5px] font-semibold transition-colors",
                       active
-                        ? "border-[#10e87a]/60 bg-[#10e87a]/15 text-[#2ee88d]"
+                        ? "border-[#10e87a]/65 bg-[#10e87a]/15 text-[#2ee88d]"
                         : "border-white/10 bg-[#07140e] text-slate-300 hover:text-white",
                     )}
                   >
@@ -463,12 +463,12 @@ export default function Portal() {
             </div>
           </div>
 
-          {/* Slim Empty-State Live Zeroes + Demo Preview Trigger */}
+          {/* Slim Empty-State Live Zeroes + Demo Preview Trigger (above Hero on desktop, neatly below Results on mobile) */}
           {!demoMode && liveCount === 0 && !dismissedEmptyBanner && (
             <div
               role="region"
               aria-label="Live database status and demo preview"
-              className="flex flex-col gap-2.5 rounded-xl border border-sky-400/25 bg-[#071915]/90 px-4 py-2.5 text-[12.5px] text-slate-200 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+              className="order-4 flex flex-col gap-2.5 rounded-xl border border-sky-400/25 bg-[#071915]/90 px-4 py-2.5 text-[12.5px] text-slate-200 sm:flex-row sm:items-center sm:justify-between sm:gap-3 lg:order-1"
             >
               <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
                 <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-sky-400 sm:mt-0" />
@@ -483,7 +483,7 @@ export default function Portal() {
                     type="button"
                     size="xs"
                     onClick={() => setDemoMode(true)}
-                    className="bg-sky-400 text-[#03131d] font-semibold hover:bg-sky-300"
+                    className="bg-sky-400 font-semibold text-[#03131d] hover:bg-sky-300"
                   >
                     <FlaskConical className="h-3.5 w-3.5" />
                     Preview Demo Data
@@ -508,15 +508,17 @@ export default function Portal() {
           )}
 
           {/* HERO SECTION */}
-          <PortalHero
-            totals={data.directory.totals}
-            selectedState={stateCode}
-            onSelectState={(code) => handleSelectState(stateCode === code ? null : code)}
-            demoMode={demoMode}
-          />
+          <div className="order-1 lg:order-2">
+            <PortalHero
+              totals={data.directory.totals}
+              selectedState={stateCode}
+              onSelectState={(code) => handleSelectState(stateCode === code ? null : code)}
+              demoMode={demoMode}
+            />
+          </div>
 
           {/* BENTO ROW 1: Results Overview (Left) + Reporting Progress Ring (Right) */}
-          <div className="grid gap-5 lg:grid-cols-[1.28fr_0.72fr] lg:items-stretch">
+          <div className="order-3 grid gap-3.5 sm:gap-5 lg:grid-cols-[1.28fr_0.72fr] lg:items-stretch">
             <PortalResultsCard
               data={data}
               tier={tier}
@@ -528,7 +530,7 @@ export default function Portal() {
           </div>
 
           {/* BENTO ROW 2: Explore Results by Location (Left) + Evidence Stream (Right) */}
-          <div className="grid gap-5 lg:grid-cols-[1.22fr_0.78fr] lg:items-stretch">
+          <div className="order-5 grid gap-5 lg:grid-cols-[1.22fr_0.78fr] lg:items-stretch">
             <section className="flex min-w-0 flex-col justify-between rounded-2xl border border-white/10 bg-[#07140e]/92 p-5 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md sm:p-6">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -539,7 +541,7 @@ export default function Portal() {
                     <h2 className="text-[16.5px] font-bold tracking-tight text-white">Explore Results by Location</h2>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex w-full items-center gap-2 sm:w-auto">
                     <div className="relative w-full sm:w-48">
                       <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
                       <Input
@@ -794,8 +796,9 @@ export default function Portal() {
             />
           </div>
 
-          {/* BENTO ROW 3: Field Signals · Corroboration Queue · Exit-Poll Sentiment */}
-          <div className="grid gap-5 md:grid-cols-3">
+          <div className="order-6 flex flex-col gap-3.5 sm:gap-5">
+            {/* BENTO ROW 3: Field Signals · Corroboration Queue · Exit-Poll Sentiment */}
+            <div className="grid gap-3.5 sm:gap-5 md:grid-cols-3">
             <FieldSignalsCard
               pulse={pulse}
               stateCode={stateCode}
@@ -962,7 +965,8 @@ export default function Portal() {
                 <Emblem size={16} />
               </div>
             </div>
-          </footer>
+            </footer>
+          </div>
         </main>
 
         {puInspect && (

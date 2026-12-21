@@ -112,7 +112,7 @@ export default function NigeriaMap({
     "px)";
 
   const btn =
-    "glide press flex h-8 w-8 items-center justify-center rounded-full glass-strong text-[16px] font-medium text-slate-200 hover:text-white";
+    "glide press flex h-7 w-7 items-center justify-center rounded-full glass-strong text-[14px] font-medium text-slate-200 hover:text-white sm:h-8 sm:w-8 sm:text-[16px]";
 
   // Collect parties currently leading in pending states so we only render needed SVG patterns
   const leadingParties = Array.from(
@@ -121,7 +121,7 @@ export default function NigeriaMap({
 
   return (
     <div>
-      <div className="relative overflow-hidden rounded-xl border border-white/10 bg-[radial-gradient(ellipse_at_50%_40%,rgba(16,232,122,0.10),rgba(3,10,7,0.92)_76%)]">
+      <div className="relative overflow-hidden rounded-xl border border-white/10 bg-[radial-gradient(ellipse_at_50%_40%,rgba(16,232,122,0.10),rgba(3,10,7,0.92)_76%)] pt-9 sm:pt-0">
         <svg
           ref={svgRef}
           viewBox={"-4 -4 " + (MAP_WIDTH + 8) + " " + (MAP_HEIGHT + 8)}
@@ -308,7 +308,7 @@ export default function NigeriaMap({
         </svg>
 
         {/* Zoom controls */}
-        <div className="absolute right-3 top-3 flex flex-col gap-1.5">
+        <div className="absolute right-2.5 top-2.5 flex flex-row items-center gap-1 sm:right-3 sm:top-3 sm:flex-col sm:gap-1.5">
           <button aria-label="Zoom in" onClick={() => zoomTo(k * 1.5)} className={btn}>
             +
           </button>
@@ -316,12 +316,12 @@ export default function NigeriaMap({
             −
           </button>
           <button aria-label="Reset view" onClick={reset} className={btn + " text-[11px]"} title="Reset">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
               <path d="M3 3v5h5" />
             </svg>
           </button>
-          <span className="mt-0.5 text-center font-mono text-[10px] tabular-nums text-slate-400">{k.toFixed(1)}×</span>
+          <span className="ml-0.5 text-center font-mono text-[10px] tabular-nums text-slate-400 sm:ml-0 sm:mt-0.5">{k.toFixed(1)}×</span>
         </div>
 
         {/* Floating State HUD */}
