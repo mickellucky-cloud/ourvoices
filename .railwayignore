@@ -1,0 +1,11 @@
+node_modules
+.next
+out
+.vercel
+.git
+.env
+.env*.local
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+.DS_Store
