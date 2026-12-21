@@ -1455,11 +1455,13 @@ export default function MiniApp() {
   return (
     <MotionConfig reducedMotion="user">
     <div className="relative min-h-screen bg-[#030a07] text-slate-50">
-      {/* Subtle emerald atmospheric wash scoped to MiniApp */}
+      {/* Layered emerald-cyan-gold atmospheric canvas scoped to MiniApp */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(16,232,122,0.12),transparent_48%),radial-gradient(ellipse_at_bottom_left,rgba(16,185,129,0.06),transparent_45%)]"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_75%_45%_at_80%_2%,rgba(16,232,122,0.16),transparent_55%),radial-gradient(ellipse_55%_40%_at_12%_28%,rgba(45,212,191,0.08),transparent_58%),radial-gradient(ellipse_60%_45%_at_50%_95%,rgba(251,191,36,0.06),transparent_60%)]"
       />
+      <div aria-hidden="true" className="miniapp-grid pointer-events-none fixed inset-0" />
+      <div aria-hidden="true" className="miniapp-grain pointer-events-none fixed inset-0" />
 
       <AnimatePresence>
         {showOnboarding && (
@@ -1479,7 +1481,7 @@ export default function MiniApp() {
             <Link href="/" className="flex min-w-0 shrink-0 items-center gap-2.5">
               <Emblem size={30} />
               <div className="leading-tight">
-                <p className="text-[16px] font-bold tracking-tight text-white">weRev Reporter</p>
+                <p className="font-display text-[17px] font-bold tracking-[-0.02em] text-white">weRev Reporter</p>
                 <p className="text-[11px] font-medium text-emerald-100/70">Nigeria Election Intelligence</p>
               </div>
             </Link>
@@ -1666,39 +1668,46 @@ export default function MiniApp() {
             transition={{ type: "spring", damping: 30, stiffness: 320 }}
             className="space-y-4"
           >
-            {/* Split Hero Banner — unified with transparent frosted INEC ballot box */}
-            <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#071a12] via-[#05120c] to-[#030a07] p-4 shadow-[0_14px_34px_-20px_rgba(0,0,0,0.9)] sm:p-5">
+            {/* Split Hero Banner — upgraded specular emerald/cyan/gold depth with floating ballot box */}
+            <div className="miniapp-hero-card relative overflow-hidden rounded-2xl p-4 sm:p-5">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-[#10e87a]/16 blur-3xl"
+                className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-[#10e87a]/22 blur-3xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-10 left-8 h-32 w-32 rounded-full bg-amber-400/12 blur-2xl"
               />
               <div className="relative grid grid-cols-[1.18fr_0.82fr] items-center gap-3 sm:gap-5">
                 <div className="relative z-10 min-w-0">
-                  <p className="inline-flex items-center gap-1.5 rounded-full border border-[#10e87a]/30 bg-[#10e87a]/10 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#2ee88d]">
+                  <p className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-400/[0.09] px-2.5 py-0.5 text-[10.5px] font-semibold text-amber-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-300 live-dot" />
                     <span>Step 1 of 4</span>
-                    <span className="text-[#10e87a]/50">·</span>
-                    <span className="text-slate-200">Location</span>
+                    <span className="text-amber-200/45">·</span>
+                    <span className="text-emerald-100/90">Location</span>
                   </p>
-                  <h1 className="mt-2.5 text-[28px] font-bold leading-[1.05] tracking-[-0.03em] text-white sm:text-[34px]">
+                  <h1 className="font-display mt-2.5 text-[30px] font-extrabold leading-[1.03] tracking-[-0.03em] text-white sm:text-[36px]">
                     Locate your
                     <br />
-                    <span className="text-[#10e87a]">polling unit</span>
+                    <span className="bg-gradient-to-r from-[#6bf8ac] via-[#10e87a] to-[#2dd4bf] bg-clip-text text-transparent">
+                      polling unit
+                    </span>
                   </h1>
-                  <p className="mt-2 max-w-[230px] text-[12.5px] leading-snug text-slate-300/90 sm:text-[13px]">
+                  <p className="mt-2 max-w-[235px] text-[12.5px] leading-snug text-slate-300/90 sm:text-[13px]">
                     Match your official INEC polling location to file a verified report.
                   </p>
                 </div>
 
-                <div className="relative flex h-[132px] w-full items-center justify-center sm:h-[156px]">
+                <div className="relative flex h-[136px] w-full items-center justify-center sm:h-[160px]">
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-3 bottom-2 h-6 rounded-full bg-[#10e87a]/24 blur-xl"
+                    className="pointer-events-none absolute inset-x-3 bottom-2 h-7 rounded-full bg-[#10e87a]/30 blur-xl"
                   />
                   <motion.div
                     initial={{ opacity: 0, y: 8, scale: 0.96 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    transition={{ type: "spring", bounce: 0, duration: 0.45 }}
-                    className="relative h-full w-full"
+                    transition={{ type: "spring", stiffness: 280, damping: 24 }}
+                    className="miniapp-float relative h-full w-full"
                   >
                     <NextImage
                       src="/images/inec-ballot-box.png"
@@ -1708,7 +1717,7 @@ export default function MiniApp() {
                       quality={95}
                       referrerPolicy="no-referrer"
                       sizes="(max-width: 640px) 42vw, 220px"
-                      className="object-contain drop-shadow-[0_14px_24px_rgba(0,0,0,0.65)]"
+                      className="object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.72)]"
                     />
                   </motion.div>
                 </div>
@@ -2209,31 +2218,39 @@ export default function MiniApp() {
                             )
                           )}
                         </div>
-                        <div className="flex h-9 shrink-0 items-center rounded-md border border-input bg-background/70">
-                          <button
+                        <div className="flex h-9 shrink-0 items-center rounded-lg border border-white/15 bg-[#040d09]/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+                          <motion.button
                             type="button"
+                            whileTap={{ scale: 0.85 }}
+                            transition={{ type: "spring", stiffness: 500, damping: 24 }}
                             aria-label={"Decrease " + pid}
                             onClick={() => bump(pid, -1)}
-                            className="flex h-9 w-8 cursor-pointer items-center justify-center text-[16px] text-muted-foreground hover:text-foreground"
+                            className="flex h-9 w-8 cursor-pointer items-center justify-center text-[16px] text-slate-300 transition-colors hover:text-white"
                           >
                             −
-                          </button>
-                          <input
+                          </motion.button>
+                          <motion.input
+                            key={`${pid}-${votes[pid] ?? "0"}`}
+                            initial={{ scale: 1.08 }}
+                            animate={{ scale: 1 }}
+                            transition={{ type: "spring", stiffness: 460, damping: 26 }}
                             aria-label={pid + " votes"}
                             inputMode="numeric"
                             value={votes[pid] ?? ""}
                             onChange={(e) => setVotes({ ...votes, [pid]: e.target.value.replace(/\D/g, "") })}
                             placeholder="0"
-                            className="w-14 bg-transparent text-center font-mono text-[15px] font-semibold tabular-nums text-foreground outline-none placeholder:text-muted-foreground/50"
+                            className="font-display w-14 bg-transparent text-center text-[16px] font-bold tabular-nums text-white outline-none placeholder:text-slate-500"
                           />
-                          <button
+                          <motion.button
                             type="button"
+                            whileTap={{ scale: 0.85 }}
+                            transition={{ type: "spring", stiffness: 500, damping: 24 }}
                             aria-label={"Increase " + pid}
                             onClick={() => bump(pid, 1)}
-                            className="flex h-9 w-8 cursor-pointer items-center justify-center text-[16px] text-muted-foreground hover:text-foreground"
+                            className="flex h-9 w-8 cursor-pointer items-center justify-center text-[16px] text-[#2ee88d] transition-colors hover:text-[#6bf8ac]"
                           >
                             +
-                          </button>
+                          </motion.button>
                         </div>
                       </div>
                     );
@@ -2516,28 +2533,40 @@ export default function MiniApp() {
             transition={{ type: "spring", damping: 30, stiffness: 320 }}
             className="space-y-4"
           >
-            <div className="overflow-hidden rounded-lg border border-border bg-card">
-              <div className="h-[3px] w-full" style={{ backgroundColor: STATUS_META[result.consensus.status].hex }} />
-              <div className="px-5 pb-4 pt-5 text-center">
-                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg border border-verified/40 bg-verified/15 text-verified">
-                  <ShieldCheck className="h-6 w-6" />
-                </span>
-                <h1 className="mt-3 text-[22px] font-bold tracking-tight text-foreground">
+            <div className="miniapp-receipt overflow-hidden rounded-2xl">
+              <div
+                className="h-[3px] w-full bg-gradient-to-r from-[#10e87a] via-[#2dd4bf] to-[#fbbf24]"
+                style={result.consensus.status !== "verified" ? { background: STATUS_META[result.consensus.status].hex } : undefined}
+              />
+              <div className="px-5 pb-4 pt-6 text-center">
+                <div className="relative mx-auto flex h-14 w-14 items-center justify-center">
+                  <span
+                    aria-hidden="true"
+                    className="radar-ring pointer-events-none absolute inset-0 rounded-full border border-[#10e87a]/45"
+                  />
+                  <span className="relative flex h-14 w-14 items-center justify-center rounded-2xl border border-[#6bf8ac]/50 bg-gradient-to-br from-[#10e87a]/25 to-[#0a2b1c] text-[#6bf8ac] shadow-[0_0_28px_-6px_rgba(16,232,122,0.65)]">
+                    <ShieldCheck className="h-7 w-7" />
+                  </span>
+                </div>
+                <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-400/[0.08] px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-200">
+                  Digital Verification Pass
+                </p>
+                <h1 className="font-display mt-2 text-[24px] font-extrabold tracking-[-0.025em] text-white">
                   {queuedNotice ? "Saved to offline queue" : "Report published live"}
                 </h1>
-                <p className="mt-1 truncate text-[13px] text-muted-foreground">{result.pu.name}</p>
-                <div className="mt-2.5 flex justify-center">
+                <p className="mt-1 truncate text-[13px] text-slate-300">{result.pu.name}</p>
+                <div className="mt-3 flex justify-center">
                   <StatusChip status={result.consensus.status} boxed />
                 </div>
-                <div className="mt-4 grid grid-cols-3 divide-x divide-border rounded-md border border-border bg-background/50">
+                <div className="mt-4 grid grid-cols-3 divide-x divide-white/10 rounded-xl border border-white/12 bg-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
                   {[
-                    ["Weight", String(result.weight)],
-                    ["Matching", String(result.matchingCitizens)],
-                    ["Reports", String(result.consensus.totalSubmissions)],
-                  ].map(([k, v]) => (
-                    <div key={k} className="py-2.5">
-                      <p className="font-mono text-[18px] font-bold tabular-nums text-foreground">{v}</p>
-                      <p className="label-caps">{k}</p>
+                    ["Weight", String(result.weight), "text-amber-300"],
+                    ["Matching", String(result.matchingCitizens), "text-[#6bf8ac]"],
+                    ["Reports", String(result.consensus.totalSubmissions), "text-white"],
+                  ].map(([k, v, cls]) => (
+                    <div key={k} className="py-3">
+                      <p className={cn("font-display text-[22px] font-extrabold tabular-nums leading-none", cls)}>{v}</p>
+                      <p className="label-caps mt-1">{k}</p>
                     </div>
                   ))}
                 </div>
@@ -2602,14 +2631,14 @@ export default function MiniApp() {
               </div>
             )}
 
-            <div className="rounded-lg border border-border bg-card p-3.5">
-              <div className="overflow-hidden rounded-md border border-border">
+            <div className="miniapp-glass rounded-2xl p-3.5">
+              <div className="overflow-hidden rounded-xl border border-white/15 shadow-[0_12px_28px_-14px_rgba(0,0,0,0.9)]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={cardUrl} alt={"Share card · " + result.pu.name} className="block aspect-[1200/630] w-full bg-muted object-cover" />
               </div>
               <div className="flex items-center justify-between px-0.5 pb-2.5 pt-3">
-                <p className="text-[13.5px] font-bold text-foreground">Share proof card</p>
-                <span className="font-mono text-[10.5px] text-muted-foreground">SHA-256 · WAT</span>
+                <p className="font-display text-[14px] font-bold text-white">Share proof card</p>
+                <span className="rounded-full border border-[#10e87a]/30 bg-[#10e87a]/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#6bf8ac]">SHA-256 · WAT</span>
               </div>
               <ShareActions scope="pu" id={result.pu.code} tier={tier} title={result.pu.name + " · " + result.pu.code} variant="tiles" />
             </div>
@@ -2635,7 +2664,7 @@ export default function MiniApp() {
       </main>
 
       {mode === "report" && step < 4 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#030a07]/92 backdrop-blur-xl">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/12 bg-[#030a07]/88 shadow-[0_-12px_32px_-16px_rgba(0,0,0,0.9)] backdrop-blur-2xl">
           <div className="mx-auto max-w-[600px] px-3.5 pb-[max(10px,env(safe-area-inset-bottom))] pt-2.5 sm:px-5">
             {busy && <p className="pb-1.5 text-center text-[12px] text-slate-300">{busy}</p>}
             {step === 2 && ballot.length > 0 && (
@@ -2675,7 +2704,7 @@ export default function MiniApp() {
                     tap();
                     goStep(2);
                   }}
-                  className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#0fd876] via-[#10e87a] to-[#08cb6c] px-6 text-[15px] font-bold text-[#031a0f] shadow-[0_8px_28px_-8px_rgba(16,232,122,0.55)] transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-white/10 disabled:bg-none disabled:text-slate-400 disabled:shadow-none"
+                  className="miniapp-cta-sheen flex h-12 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#0fd876] via-[#10e87a] to-[#2dd4bf] px-6 text-[15px] font-bold text-[#031a0f] shadow-[0_10px_30px_-8px_rgba(16,232,122,0.62)] transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-white/10 disabled:bg-none disabled:text-slate-400 disabled:shadow-none"
                 >
                   <span>{pu ? "Continue to Step 2" : "Select your polling unit"}</span>
                   {pu && <ChevronRight className="h-4.5 w-4.5 stroke-[2.5]" />}
@@ -2689,7 +2718,7 @@ export default function MiniApp() {
                     tap();
                     goStep(3);
                   }}
-                  className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#0fd876] via-[#10e87a] to-[#08cb6c] px-6 text-[15px] font-bold text-[#031a0f] shadow-[0_8px_28px_-8px_rgba(16,232,122,0.55)] transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-white/10 disabled:bg-none disabled:text-slate-400 disabled:shadow-none"
+                  className="miniapp-cta-sheen flex h-12 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#0fd876] via-[#10e87a] to-[#2dd4bf] px-6 text-[15px] font-bold text-[#031a0f] shadow-[0_10px_30px_-8px_rgba(16,232,122,0.62)] transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-white/10 disabled:bg-none disabled:text-slate-400 disabled:shadow-none"
                 >
                   <span>Continue to Evidence</span>
                   <ChevronRight className="h-4.5 w-4.5 stroke-[2.5]" />
