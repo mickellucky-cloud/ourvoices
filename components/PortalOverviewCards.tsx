@@ -134,22 +134,35 @@ export function PortalHero({
   demoMode: boolean;
 }) {
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#05120c]/70 px-4 py-4 sm:px-7 sm:py-7">
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: "spring", damping: 28, stiffness: 260 }}
+      className="portal-hero-card relative overflow-hidden rounded-2xl px-4 py-4 sm:px-7 sm:py-7"
+    >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#10e87a]/10 blur-3xl"
+        className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#10e87a]/14 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-20 left-10 h-52 w-52 rounded-full bg-amber-400/10 blur-3xl"
       />
       <div className="relative grid items-center gap-5 lg:grid-cols-[1.18fr_0.82fr] lg:gap-6">
         <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#10e87a]/35 bg-[#10e87a]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#2ee88d] sm:gap-2 sm:px-3 sm:py-1 sm:text-[11.5px]">
-            <Radio className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#10e87a]/35 bg-[#10e87a]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#6bf8ac] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] sm:gap-2 sm:px-3 sm:py-1 sm:text-[11.5px]">
+            <Radio className="h-3 w-3 live-dot sm:h-3.5 sm:w-3.5" />
             <span>{demoMode ? "Demo 2027 Simulation" : "Live 2027 Elections"}</span>
           </div>
 
-          <h1 className="mt-2.5 max-w-2xl text-[30px] font-bold leading-[1.06] tracking-[-0.03em] text-white sm:mt-4 sm:text-[46px] lg:text-[50px]">
+          <h1 className="font-display mt-2.5 max-w-2xl text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-white sm:mt-4 sm:text-[48px] lg:text-[54px]">
             Election results,
             <br />
-            from <span className="text-[#10e87a]">polling unit</span> to nation
+            from{" "}
+            <span className="bg-gradient-to-r from-[#6bf8ac] via-[#10e87a] to-[#2dd4bf] bg-clip-text text-transparent">
+              polling unit
+            </span>{" "}
+            to nation
           </h1>
 
           <p className="mt-2 max-w-xl text-[13px] leading-snug text-slate-300/90 sm:mt-3 sm:text-[15px] sm:leading-relaxed">
@@ -213,7 +226,7 @@ export function PortalHero({
           <HeroNigeriaWireframe selectedState={selectedState} onSelectState={onSelectState} />
         </div>
       </div>
-    </section>
+    </motion.section>
   );
 }
 

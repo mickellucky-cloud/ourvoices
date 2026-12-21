@@ -1,8 +1,10 @@
 "use client";
 
+import { motion } from "motion/react";
 import { PARTY_BY_ID, titleCase, type TierId } from "@/lib/data";
 import { ASSEMBLY, assemblyStateSlates, type InecCandidate } from "@/lib/candidates";
 import type { ResultsPayload, Tally } from "@/lib/store";
+import { AnimatedNumber } from "./AnimatedNumber";
 import { CandidateAvatar } from "./CandidateAvatar";
 import type { CandidateModalPayload } from "./CandidateProfileModal";
 import ShareButton from "./ShareButtons";
@@ -86,7 +88,7 @@ function CandidatePortraitPanel({
             )}
           </div>
 
-          <h3 className="mt-1.5 truncate text-[15px] font-bold leading-tight tracking-tight text-white group-hover:text-[#6bf8ac] sm:text-[18px]">
+          <h3 className="font-display mt-1.5 truncate text-[16px] font-bold leading-tight tracking-[-0.015em] text-white group-hover:text-[#6bf8ac] sm:text-[20px]">
             <span className="sm:hidden">{shortName}</span>
             <span className="hidden sm:inline">{display}</span>
           </h3>
@@ -115,11 +117,11 @@ function CandidatePortraitPanel({
 
         {/* Mobile right-aligned numeric readout */}
         <div className="shrink-0 text-right sm:hidden">
-          <p className="font-mono text-[22px] font-extrabold leading-none tracking-tight tabular-nums text-white">
-            {fmt(votes)}
+          <p className="font-display text-[23px] font-extrabold leading-none tracking-tight tabular-nums text-white">
+            <AnimatedNumber value={votes} />
           </p>
           <p className="mt-1 font-mono text-[12px] font-bold tabular-nums" style={{ color }}>
-            {share}
+            <AnimatedNumber value={shareNum} decimals={1} suffix="%" />
           </p>
         </div>
       </div>
@@ -128,11 +130,11 @@ function CandidatePortraitPanel({
       <div className="relative mt-4 hidden border-t border-white/10 pt-3.5 sm:block">
         <div className="flex items-end justify-between gap-3">
           <div className="flex items-baseline gap-2.5">
-            <span className="font-mono text-[34px] font-extrabold leading-none tracking-tight tabular-nums text-white">
-              {fmt(votes)}
+            <span className="font-display text-[36px] font-extrabold leading-none tracking-tight tabular-nums text-white">
+              <AnimatedNumber value={votes} />
             </span>
             <span className="font-mono text-[15px] font-bold tabular-nums" style={{ color }}>
-              {share}
+              <AnimatedNumber value={shareNum} decimals={1} suffix="%" />
             </span>
           </div>
           {spreadUnits !== null && spreadThreshold !== null && (
@@ -777,15 +779,20 @@ export default function HeroScoreboard({
   const u2 = spread?.candidates.find((x) => x.party === c2?.party)?.units ?? 0;
 
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-white/12 bg-gradient-to-br from-[#081b13]/95 via-[#05120c]/96 to-[#030a07]/98 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_22px_48px_-24px_rgba(0,0,0,0.95)] backdrop-blur-xl sm:p-6">
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: "spring", damping: 28, stiffness: 280 }}
+      className="broadcast-card relative overflow-hidden rounded-2xl p-4 sm:p-6"
+    >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-[#10e87a]/14 blur-3xl"
+        className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-[#10e87a]/16 blur-3xl"
       />
       <div className="relative flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[22px] font-extrabold tracking-[-0.025em] text-white sm:text-[28px]">
+            <h1 className="font-display text-[23px] font-extrabold tracking-[-0.025em] text-white sm:text-[30px]">
               Presidential results{data.selectedState ? " · " + data.selectedState.name : ""}
             </h1>
             {data.selectedState && (
@@ -924,6 +931,6 @@ export default function HeroScoreboard({
           ))}
         </div>
       </div>
-    </section>
+    </motion.section>
   );
 }

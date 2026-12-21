@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { Outfit } from "next/font/google";
 import { LiveDataProvider } from "@/components/LiveDataProvider";
 import { DisputeAlertToast } from "@/components/LiveControls";
 import { ServiceWorkerRegister } from "@/components/PWAInstall";
@@ -12,6 +13,13 @@ const interLocal = localFont({
     { path: "../assets/fonts/Inter-Bold.ttf", weight: "700", style: "normal" },
   ],
   variable: "--font-public-sans",
+  display: "swap",
+});
+
+const outfitDisplay = Outfit({
+  subsets: ["latin"],
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-display",
   display: "swap",
 });
 
@@ -52,14 +60,18 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`dark ${interLocal.variable}`} suppressHydrationWarning>
-      <body className="newsroom-canvas min-h-screen bg-background font-sans text-foreground antialiased" suppressHydrationWarning>
-        <LiveDataProvider>
-          {children}
-          <DisputeAlertToast />
-          <Toaster />
-          <ServiceWorkerRegister />
-        </LiveDataProvider>
+    <html lang="en" className={`dark ${interLocal.variable} ${outfitDisplay.variable}`} suppressHydrationWarning>
+      <body className="newsroom-canvas relative min-h-screen bg-background font-sans text-foreground antialiased" suppressHydrationWarning>
+        <div aria-hidden="true" className="miniapp-grid pointer-events-none fixed inset-0 z-0 opacity-75" />
+        <div aria-hidden="true" className="miniapp-grain pointer-events-none fixed inset-0 z-0" />
+        <div className="relative z-10">
+          <LiveDataProvider>
+            {children}
+            <DisputeAlertToast />
+            <Toaster />
+            <ServiceWorkerRegister />
+          </LiveDataProvider>
+        </div>
       </body>
     </html>
   );

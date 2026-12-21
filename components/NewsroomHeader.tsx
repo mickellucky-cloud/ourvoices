@@ -122,7 +122,7 @@ export function NewsroomHeader({
           <Link href="/" className="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
             <Emblem size={30} />
             <span className="flex flex-col leading-tight">
-              <span className="text-[16px] font-bold tracking-tight text-white">weRev</span>
+              <span className="font-display text-[17px] font-extrabold tracking-[-0.02em] text-white">weRev</span>
               <span className="text-[9.5px] font-medium text-emerald-100/70 sm:text-[10.5px]">
                 Nigeria Election Intelligence
               </span>
@@ -480,6 +480,40 @@ export function NewsroomHeader({
             >
               Preview Demo
             </button>
+          </div>
+        </div>
+      )}
+
+      {active === "home" && (
+        <div className="broadcast-ticker relative overflow-hidden border-b border-white/[0.07] bg-[#040e0a]/90 backdrop-blur-md">
+          <div className="broadcast-ticker-track items-center gap-8 py-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-slate-300/90">
+            {[0, 1].map((dup) => (
+              <div key={dup} className="flex shrink-0 items-center gap-8 pr-8" aria-hidden={dup === 1}>
+                <span className="inline-flex items-center gap-2 text-[#6bf8ac]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#10e87a] live-dot" />
+                  <span>{demoMode ? "Demo Simulation Active" : "Citizen Verification Network Live"}</span>
+                </span>
+                <span className="text-white/20">•</span>
+                <span>
+                  <strong className="text-white">{liveCount.toLocaleString("en-NG")}</strong> submissions streamed
+                </span>
+                <span className="text-white/20">•</span>
+                <span>
+                  <strong className="text-amber-300">177,299</strong> INEC polling units indexed
+                </span>
+                <span className="text-white/20">•</span>
+                <span>
+                  Presidential &amp; NASS: <strong className="text-white">16 Jan 2027</strong>
+                </span>
+                <span className="text-white/20">•</span>
+                <span>
+                  Governorship: <strong className="text-white">6 Feb 2027</strong>
+                </span>
+                <span className="text-white/20">•</span>
+                <span className="text-sky-300">Evidence-weighted consensus · SHA-256 verified</span>
+                <span className="text-white/20">•</span>
+              </div>
+            ))}
           </div>
         </div>
       )}

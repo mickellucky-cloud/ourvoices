@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { motion } from "motion/react";
 import { BookOpen, ChevronDown, ChevronUp, Search } from "lucide-react";
 import { PARTIES, PARTY_BY_ID, titleCase, type TierId } from "@/lib/data";
 import { buildCandidateBio, type InecCandidate, type Race } from "@/lib/candidates";
 import type { Tally } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { AnimatedNumber } from "./AnimatedNumber";
 import { CandidateAvatar } from "./CandidateAvatar";
 import type { CandidateModalPayload } from "./CandidateProfileModal";
 import { rankCandidates } from "./HeroScoreboard";
@@ -90,7 +92,12 @@ export default function CandidateBars({
   };
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-[#07140e]/92 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md">
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: "spring", damping: 28, stiffness: 280, delay: 0.06 }}
+      className="broadcast-card overflow-hidden rounded-2xl"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-white/10 px-5 py-4">
         <div>
           <p className="label-caps text-[#2ee88d]">
@@ -100,7 +107,7 @@ export default function CandidateBars({
                 ? "Broadcast Vote Table"
                 : "Party Vote Share"}
           </p>
-          <h2 className="mt-0.5 text-[17px] font-bold tracking-tight text-white sm:text-[19px]">
+          <h2 className="font-display mt-0.5 text-[18px] font-bold tracking-[-0.015em] text-white sm:text-[21px]">
             {hasCandidates
               ? race.label
               : tier === "assembly"
@@ -169,25 +176,35 @@ export default function CandidateBars({
               </div>
 
               <div className="flex items-center gap-2.5">
-                <div className="relative h-2.5 w-full overflow-hidden rounded-xs bg-muted">
+                <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
                   {barPct > 0 && (
-                    <div
-                      className="h-full transition-all duration-500"
-                      style={{ width: barPct + "%", backgroundColor: color }}
+                    <motion.div
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: 1 }}
+                      transition={{ type: "spring", damping: 28, stiffness: 220, delay: Math.min(0.32, idx * 0.045) }}
+                      style={{
+                        transformOrigin: "left center",
+                        width: barPct + "%",
+                        background: `linear-gradient(90deg, ${color}b3, ${color})`,
+                        boxShadow: idx === 0 ? `0 0 12px ${color}66` : undefined,
+                      }}
+                      className="h-full rounded-full"
                     />
                   )}
                 </div>
                 <span className="w-12 shrink-0 text-right font-mono text-[12px] font-semibold tabular-nums text-foreground sm:hidden">
-                  {shareNum.toFixed(1)}%
+                  <AnimatedNumber value={shareNum} decimals={1} suffix="%" />
                 </span>
               </div>
 
               <div className="flex items-center justify-between text-[12.5px] sm:block sm:text-right">
                 <span className="text-[11px] text-muted-foreground sm:hidden">Verified votes</span>
-                <span className="font-mono font-semibold tabular-nums text-foreground">{fmt(item.votes)}</span>
+                <span className="font-mono font-semibold tabular-nums text-white">
+                  <AnimatedNumber value={item.votes} />
+                </span>
               </div>
-              <div className="hidden text-right font-mono text-[12.5px] font-semibold tabular-nums text-muted-foreground sm:block">
-                {shareNum.toFixed(1)}%
+              <div className="hidden text-right font-mono text-[12.5px] font-semibold tabular-nums text-slate-300 sm:block">
+                <AnimatedNumber value={shareNum} decimals={1} suffix="%" />
               </div>
             </button>
           );
@@ -319,6 +336,6 @@ export default function CandidateBars({
           )}
         </div>
       )}
-    </section>
+    </motion.section>
   );
 }
