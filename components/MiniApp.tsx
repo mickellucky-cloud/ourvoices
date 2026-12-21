@@ -4,7 +4,6 @@ import Link from "next/link";
 import NextImage from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion, type PanInfo } from "motion/react";
-import heroBallotImg from "../public/images/miniapp/hero-ballot.jpg";
 import {
   Activity,
   AlertTriangle,
@@ -1608,93 +1607,120 @@ export default function MiniApp() {
             transition={{ type: "spring", damping: 30, stiffness: 320 }}
             className="space-y-4"
           >
-            {/* Split Hero Banner matching Attachment 1 */}
-            <div className="relative">
-              <p className="mb-1.5 text-[11.5px] font-semibold text-[#10e87a]">
-                Step 1 of 4 <span className="text-slate-400">·</span> Locate Your Polling Unit
-              </p>
-              <div className="relative grid grid-cols-[1.12fr_0.88fr] items-center gap-2 sm:gap-4">
+            {/* Split Hero Banner — unified with transparent frosted INEC ballot box */}
+            <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#071a12] via-[#05120c] to-[#030a07] p-4 shadow-[0_14px_34px_-20px_rgba(0,0,0,0.9)] sm:p-5">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-[#10e87a]/16 blur-3xl"
+              />
+              <div className="relative grid grid-cols-[1.18fr_0.82fr] items-center gap-3 sm:gap-5">
                 <div className="relative z-10 min-w-0">
-                  <h1 className="text-[30px] font-bold leading-[1.06] tracking-[-0.025em] text-white sm:text-[36px]">
+                  <p className="inline-flex items-center gap-1.5 rounded-full border border-[#10e87a]/30 bg-[#10e87a]/10 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#2ee88d]">
+                    <span>Step 1 of 4</span>
+                    <span className="text-[#10e87a]/50">·</span>
+                    <span className="text-slate-200">Location</span>
+                  </p>
+                  <h1 className="mt-2.5 text-[28px] font-bold leading-[1.05] tracking-[-0.03em] text-white sm:text-[34px]">
                     Locate your
                     <br />
                     <span className="text-[#10e87a]">polling unit</span>
                   </h1>
-                  <p className="mt-2.5 max-w-[260px] text-[13px] leading-snug text-slate-300/90">
-                    Identify your official INEC polling location to continue with your report.
+                  <p className="mt-2 max-w-[230px] text-[12.5px] leading-snug text-slate-300/90 sm:text-[13px]">
+                    Match your official INEC polling location to file a verified report.
                   </p>
                 </div>
 
-                <div className="relative h-[148px] w-full overflow-hidden rounded-xl border border-white/10 bg-[#05120c] sm:h-[176px]">
-                  <NextImage
-                    src={heroBallotImg}
-                    alt="Official translucent ballot box with Nigerian flag and map outline"
-                    fill
-                    priority
-                    quality={95}
-                    placeholder="blur"
-                    referrerPolicy="no-referrer"
-                    sizes="(max-width: 640px) 44vw, 240px"
-                    className="object-cover object-center"
-                  />
+                <div className="relative flex h-[132px] w-full items-center justify-center sm:h-[156px]">
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#030a07] via-[#030a07]/15 to-transparent"
+                    className="pointer-events-none absolute inset-x-3 bottom-2 h-6 rounded-full bg-[#10e87a]/24 blur-xl"
                   />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#030a07] via-transparent to-[#030a07]/40"
-                  />
+                  <motion.div
+                    initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ type: "spring", bounce: 0, duration: 0.45 }}
+                    className="relative h-full w-full"
+                  >
+                    <NextImage
+                      src="/images/inec-ballot-box.png"
+                      alt="Frosted INEC ballot box with Nigerian emblem and ballot paper"
+                      fill
+                      priority
+                      quality={95}
+                      referrerPolicy="no-referrer"
+                      sizes="(max-width: 640px) 42vw, 220px"
+                      className="object-contain drop-shadow-[0_14px_24px_rgba(0,0,0,0.65)]"
+                    />
+                  </motion.div>
                 </div>
               </div>
             </div>
 
-            {/* Glassmorphic Location Verified / GPS Card */}
-            <div className="overflow-hidden rounded-2xl border border-[#10e87a]/35 bg-[#071610]/85 shadow-[0_12px_40px_-16px_rgba(16,232,122,0.28)] backdrop-blur-md">
-              <div className="flex items-center gap-3.5 p-4">
-                <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-[#10e87a]/45 bg-[#10e87a]/12 shadow-[0_0_24px_-4px_rgba(16,232,122,0.5)]">
-                  <MapPin className="h-6 w-6 text-[#10e87a]" />
+            {/* Upgraded Glassmorphic Location Verification Card */}
+            <div
+              className={cn(
+                "overflow-hidden rounded-2xl border backdrop-blur-md transition-colors",
+                gps && dispDist != null && dispDist <= 0.5
+                  ? "border-[#10e87a]/45 bg-[#071811]/90 shadow-[0_16px_40px_-20px_rgba(16,232,122,0.38)]"
+                  : "border-white/12 bg-[#07140e]/92 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)]",
+              )}
+            >
+              <div className="flex items-start gap-3.5 p-4">
+                <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#10e87a]/35 bg-[#10e87a]/12 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_0_22px_-6px_rgba(16,232,122,0.5)]">
+                  {gps && dispDist != null && dispDist <= 0.5 ? (
+                    <CheckCircle2 className="h-5.5 w-5.5 text-[#10e87a]" />
+                  ) : (
+                    <MapPin className="h-5.5 w-5.5 text-[#10e87a]" />
+                  )}
                   {gps && dispDist != null && dispDist <= 0.5 && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-full border border-[#10e87a]/55 radar-ring"
+                      className="pointer-events-none absolute inset-0 rounded-xl border border-[#10e87a]/55 radar-ring"
                     />
                   )}
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    {gps && dispDist != null && dispDist <= 0.5 ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#10e87a]" />
-                    ) : (
-                      <Crosshair className="h-4 w-4 shrink-0 text-[#2ee88d]" />
-                    )}
-                    <h2 className="truncate text-[16px] font-bold text-[#7ef7b4]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-[15.5px] font-bold tracking-tight text-white">
                       {gps && dispDist != null && dispDist <= 0.5
                         ? "Location Verified"
                         : gps && dispDist != null
                           ? "Outside 500 m Range"
                           : "Verify GPS Location"}
                     </h2>
-                  </div>
-                  <p className="mt-0.5 text-[12.5px] leading-snug text-slate-200/90">
-                    {gps && dispDist != null && dispDist <= 0.5
-                      ? "You're within range of a polling unit (+15 weight)."
-                      : gps && dispDist != null
-                        ? "You can still report manually or pick a nearby unit."
-                        : gpsMsg ||
-                          `Match against ${totals ? fmt(totals.pollingUnits) : "176,846"} INEC polling units for +15 proximity weight.`}
-                  </p>
-                </div>
 
-                <div className="hidden shrink-0 flex-col items-end border-l border-white/12 pl-3 sm:flex">
-                  <div className="flex items-center gap-1 text-[11px] font-semibold text-white">
-                    <SignalHigh className={cn("h-4 w-4", gps ? "text-[#10e87a]" : "text-slate-400")} />
-                    <span>GPS</span>
+                    <span
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold",
+                        gps && dispDist != null && dispDist <= 0.5
+                          ? "border-[#10e87a]/40 bg-[#10e87a]/15 text-[#2ee88d]"
+                          : gps
+                            ? "border-amber-400/35 bg-amber-400/12 text-amber-300"
+                            : "border-white/12 bg-white/[0.04] text-slate-300",
+                      )}
+                    >
+                      <SignalHigh className="h-3 w-3" />
+                      <span>
+                        {gps && dispDist != null && dispDist <= 0.5
+                          ? "+15 pts"
+                          : gps
+                            ? gps.accuracy <= 60
+                              ? "Strong"
+                              : "Active"
+                            : "+15 weight"}
+                      </span>
+                    </span>
                   </div>
-                  <span className={cn("mt-0.5 text-[11px] font-medium", gps ? "text-[#2ee88d]" : "text-slate-400")}>
-                    {gps ? (gps.accuracy <= 60 ? "Strong" : "Active") : "Idle"}
-                  </span>
+
+                  <p className="mt-1 text-[12.5px] leading-snug text-slate-300/90">
+                    {gps && dispDist != null && dispDist <= 0.5
+                      ? "You're within 500 m of an official INEC polling unit."
+                      : gps && dispDist != null
+                        ? "You can still choose your polling unit manually below."
+                        : gpsMsg ||
+                          `Match against ${totals ? fmt(totals.pollingUnits) : "177,299"} INEC polling units for +15 proximity weight.`}
+                  </p>
                 </div>
               </div>
 
@@ -1745,16 +1771,21 @@ export default function MiniApp() {
                 </div>
               )}
 
-              <div className="border-t border-white/10 p-3">
+              <div className="border-t border-white/10 bg-[#04100b]/55 p-3">
                 <button
                   type="button"
                   onClick={() => {
                     tap();
                     locate();
                   }}
-                  className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#10e87a]/45 bg-[#10e87a]/14 text-[13px] font-semibold text-[#6bf8ac] transition-colors hover:bg-[#10e87a]/22 active:scale-[0.98]"
+                  className={cn(
+                    "flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl text-[13.5px] font-bold transition-all active:scale-[0.98]",
+                    gps
+                      ? "border border-[#10e87a]/45 bg-[#10e87a]/12 text-[#6bf8ac] hover:bg-[#10e87a]/20"
+                      : "bg-gradient-to-r from-[#0fd876] via-[#10e87a] to-[#08cb6c] text-[#031a0f] shadow-[0_10px_26px_-10px_rgba(16,232,122,0.75)] hover:brightness-105",
+                  )}
                 >
-                  <Crosshair className="h-4 w-4" />
+                  <Crosshair className="h-4 w-4 stroke-[2.3]" />
                   {gps ? "Re-scan GPS Location" : "Detect Nearest Polling Unit"}
                 </button>
               </div>

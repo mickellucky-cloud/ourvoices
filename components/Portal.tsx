@@ -27,6 +27,7 @@ import ExitSurveyPanel from "./ExitSurveyPanel";
 import PulseTimeline from "./PulseTimeline";
 import PUDrawer from "./PUDrawer";
 import SpreadTracker from "./SpreadTracker";
+import StateLeaderboard from "./StateLeaderboard";
 import { PulseStrip } from "./LiveOps";
 import {
   CompactEvidenceStreamCard,
@@ -530,7 +531,7 @@ export default function Portal() {
           </div>
 
           {/* BENTO ROW 2: Explore Results by Location (Left) + Evidence Stream (Right) */}
-          <div className="order-5 grid gap-5 lg:grid-cols-[1.22fr_0.78fr] lg:items-stretch">
+          <div id="location-explorer" className="order-5 grid scroll-mt-20 gap-5 lg:grid-cols-[1.22fr_0.78fr] lg:items-stretch">
             <section className="flex min-w-0 flex-col justify-between rounded-2xl border border-white/10 bg-[#07140e]/92 p-5 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md sm:p-6">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -895,6 +896,25 @@ export default function Portal() {
               </div>
             </section>
           )}
+
+          {/* STATE-BY-STATE LEADERBOARD */}
+          <StateLeaderboard
+            states={data.states}
+            tier={tier}
+            zone={zone}
+            selectedState={stateCode}
+            onSelectTier={(nextTier) => {
+              setTier(nextTier);
+              setConstituency(null);
+            }}
+            onSelectZone={setZone}
+            onSelectState={(code) => {
+              handleSelectState(stateCode === code ? null : code);
+              if (stateCode !== code) {
+                document.getElementById("location-explorer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }
+            }}
+          />
 
           {/* SEARCHABLE INEC CANDIDATE & SLATE DIRECTORY */}
           <CandidateDirectory
