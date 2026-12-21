@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MotionConfig, motion } from "motion/react";
 import {
   Activity,
   AlertTriangle,
@@ -11,20 +12,28 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   ClipboardList,
   Clock,
   CloudOff,
   Crosshair,
   FileText,
+  Footprints,
+  Layers,
   LayoutGrid,
   LogIn,
+  LogOut,
+  Map as MapIcon,
   MapPin,
+  PlayCircle,
   RefreshCw,
   Search,
   ShieldCheck,
+  SignalHigh,
   Smartphone,
   Truck,
+  User,
   Users,
   Video,
   Vote,
@@ -47,11 +56,20 @@ import type { Race } from "@/lib/candidates";
 import { cn } from "@/lib/utils";
 import { Ec8aScannerCard, type OcrScanState } from "./Ec8aScannerCard";
 import { useLiveData } from "./LiveDataProvider";
+import { MiniAppOnboarding } from "./MiniAppOnboarding";
 import { WitnessBadge } from "./LiveOps";
 import { ShareActions } from "./ShareButtons";
 import { Emblem, PartyBadge, PartyLogo, Ring, STATUS_META, StatusChip, fmt } from "./ui";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 
 interface TgWebApp {
   initData: string;
@@ -137,6 +155,13 @@ interface SheetItem {
   meta?: string;
 }
 
+const ONBOARD_KEY = "werev_miniapp_onboarded_v1";
+const STEP_NODES = [
+  { id: 1 as Step, label: "Location" },
+  { id: 2 as Step, label: "Report Details" },
+  { id: 3 as Step, label: "Review" },
+  { id: 4 as Step, label: "Submit" },
+];
 const STEPS = ["Locate PU", "Enter EC8A tallies", "Attach evidence", "Receipt"];
 const EXPERIENCES = ["Smooth", "Long delays", "BVAS issues", "Irregularities seen"];
 const ISSUES = ["Vote buying", "Late materials", "Intimidation", "Result sheet not posted", "Over-voting"];
@@ -395,8 +420,9 @@ function PickerSheet({
 }
 
 export default function MiniApp() {
-  const { user, signIn, submitToCloud, pulseToCloud, offlineQueue, isOnline, syncingQueue, flushOfflineQueue, submissions, pulses } =
+  const { user, signIn, signOut, submitToCloud, pulseToCloud, offlineQueue, isOnline, syncingQueue, flushOfflineQueue, submissions, pulses, liveCount } =
     useLiveData();
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [tg, setTg] = useState<TgWebApp | null>(null);
   const [queuedNotice, setQueuedNotice] = useState(false);
   const [step, setStep] = useState<Step>(1);
@@ -452,13 +478,15 @@ export default function MiniApp() {
       w.ready();
       w.expand();
       try {
-        w.setHeaderColor?.("#090d14");
-        w.setBackgroundColor?.("#090d14");
+        w.setHeaderColor?.("#030a07");
+        w.setBackgroundColor?.("#030a07");
       } catch {}
       setTg(w);
     }
+    const qs = new URLSearchParams(window.location.search);
+    const forceOnboard = qs.get("onboarding") === "1";
     const sp =
-      new URLSearchParams(window.location.search).get("pu") ??
+      qs.get("pu") ??
       (w?.initDataUnsafe.start_param?.startsWith("pu_") ? w.initDataUnsafe.start_param.slice(3).replace(/-/g, "/") : null);
     if (sp && /^\d{2}\/\d{2}\/\d{2}\/\d{3}$/.test(sp)) {
       const s0 = STATES.find((x) => x.inecId === Number(sp.slice(0, 2)));
@@ -468,6 +496,12 @@ export default function MiniApp() {
         setStateCode(s0.code);
       }
     }
+    try {
+      const seen = localStorage.getItem(ONBOARD_KEY) === "1";
+      if (forceOnboard || (!seen && !sp)) {
+        setShowOnboarding(true);
+      }
+    } catch {}
     fetch("/api/inec/directory")
       .then((r) => r.json())
       .then((j: { totals: { lgas: number; wards: number; pollingUnits: number }; states: { code: string; lgas: number; wards: number; pollingUnits: number }[] }) => {
@@ -1172,49 +1206,52 @@ export default function MiniApp() {
   const locRows: {
     k: SheetKind;
     label: string;
+    placeholder: string;
     icon: React.ReactNode;
     value: string;
-    hint?: string;
     disabled: boolean;
   }[] = [
     {
       k: "state",
       label: "State",
-      icon: <MapPin className="h-4 w-4 text-verified" />,
+      placeholder: "Select State",
+      icon: <MapIcon className="h-4 w-4 text-[#10e87a]" />,
       value: st?.name ?? "",
-      hint: sc ? `${fmt(sc.lgas)} LGAs · ${fmt(sc.pollingUnits)} PUs` : "36 states + FCT",
       disabled: false,
     },
     {
       k: "lga",
       label: "LGA",
-      icon: <Building2 className="h-4 w-4 text-info" />,
+      placeholder: "Select LGA",
+      icon: <MapPin className="h-4 w-4 text-[#10e87a]" />,
       value: lga ? titleCase(lga.name) : "",
-      hint: lga ? `LGA ${lga.code} · ${fmt(lga.n ?? 0)} PUs` : lgas.length ? `${lgas.length} LGAs` : undefined,
       disabled: !lgas.length,
     },
     {
       k: "ward",
       label: "Ward",
-      icon: <LayoutGrid className="h-4 w-4 text-sky-300" />,
+      placeholder: "Select Ward",
+      icon: <Layers className="h-4 w-4 text-[#10e87a]" />,
       value: ward ? titleCase(ward.name) : "",
-      hint: ward ? `RA ${ward.code} · ${fmt(ward.n ?? 0)} PUs` : wards.length ? `${wards.length} wards` : undefined,
       disabled: !wards.length,
     },
     {
       k: "pu",
-      label: "Unit",
-      icon: <Vote className="h-4 w-4 text-warning" />,
+      label: "Polling Unit",
+      placeholder: "Polling Unit",
+      icon: <Building2 className="h-4 w-4 text-[#10e87a]" />,
       value: pu ? pu.name : "",
-      hint: pu ? pu.code : pus.length ? `${pus.length} polling units` : undefined,
       disabled: !pus.length,
     },
   ];
 
   const locationCard = (
     <div>
-      <p className="label-caps mb-2">Polling unit selector</p>
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+      <div className="mb-3 flex items-center gap-2 text-[14.5px] font-semibold text-white">
+        <MapPin className="h-4 w-4 text-[#10e87a]" />
+        <span>Select Manually</span>
+      </div>
+      <div className="grid grid-cols-2 gap-2.5">
         {locRows.map((row) => (
           <button
             key={row.k}
@@ -1224,19 +1261,22 @@ export default function MiniApp() {
               tap();
               setSheet(row.k);
             }}
-            className="flex min-h-[54px] w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40 disabled:cursor-not-allowed disabled:opacity-45"
+            className={cn(
+              "flex min-h-[52px] w-full cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45",
+              row.value
+                ? "border-[#10e87a]/40 bg-[#081c14] text-white"
+                : "border-white/12 bg-[#07120e]/90 text-slate-200 hover:border-[#10e87a]/30 hover:bg-[#0a1d15]",
+            )}
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted/60">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#10e87a]/25 bg-[#10e87a]/10">
               {row.icon}
             </span>
-            <span className="w-16 shrink-0 text-[13px] font-medium text-muted-foreground">{row.label}</span>
-            <span className="min-w-0 flex-1 text-right">
-              <span className={cn("block truncate text-[13.5px]", row.value ? "font-semibold text-foreground" : "text-muted-foreground")}>
-                {row.value || "Select"}
+            <span className="min-w-0 flex-1">
+              <span className={cn("block truncate text-[12.5px]", row.value ? "font-semibold text-white" : "font-medium text-slate-300")}>
+                {row.value || row.placeholder}
               </span>
-              {row.hint && <span className="block truncate font-mono text-[11px] tabular-nums text-muted-foreground">{row.hint}</span>}
             </span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
           </button>
         ))}
       </div>
@@ -1300,34 +1340,105 @@ export default function MiniApp() {
       </div>
     ) : null;
 
-  return (
-    <div className="min-h-screen bg-background text-foreground">
-      {/* Crisp Sticky Newsroom Reporter Header */}
-      <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-md">
-        <div className="mx-auto max-w-[600px] px-3.5 py-2.5 sm:px-5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <Link href="/" className="flex shrink-0 items-center gap-2">
-                <Emblem size={28} />
-                <div className="leading-none">
-                  <p className="text-[15.5px] font-bold tracking-tight text-foreground">weRev Reporter</p>
-                  <p className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-                    <span className={cn("h-1.5 w-1.5 rounded-full", isOnline ? "bg-verified live-dot" : "bg-warning")} />
-                    {tg ? `Telegram · ${tg.initDataUnsafe.user?.first_name ?? "Citizen"}` : "Citizen Observer · INEC"}
-                  </p>
-                </div>
-              </Link>
-            </div>
+  const completeOnboarding = () => {
+    try {
+      localStorage.setItem(ONBOARD_KEY, "1");
+    } catch {}
+    setShowOnboarding(false);
+  };
 
-            <Button variant="outline" size="sm" asChild className="h-8 shrink-0 gap-1.5 px-2.5 text-[12px]">
-              <Link href="/">
+  const handleOnboardingSignIn = async (): Promise<boolean> => {
+    const u = await signIn();
+    return !!u;
+  };
+
+  const activePuLat = pu?.lat ?? gps?.lat ?? null;
+  const activePuLng = pu?.lng ?? gps?.lng ?? null;
+  const walkMinutes = dispDist != null ? Math.max(1, Math.round((dispDist * 1000) / 80)) : null;
+
+  return (
+    <MotionConfig reducedMotion="user">
+    <div className="relative min-h-screen bg-[#030a07] text-slate-50">
+      {/* Subtle emerald atmospheric wash scoped to MiniApp */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(16,232,122,0.12),transparent_48%),radial-gradient(ellipse_at_bottom_left,rgba(16,185,129,0.06),transparent_45%)]"
+      />
+
+      {showOnboarding && (
+        <MiniAppOnboarding
+          onComplete={completeOnboarding}
+          onSignIn={handleOnboardingSignIn}
+          liveCount={liveCount}
+          totalPollingUnits={totals?.pollingUnits ?? 0}
+          userEmail={user?.email ?? null}
+        />
+      )}
+
+      {/* Header bar matching reference */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#030a07]/85 backdrop-blur-xl">
+        <div className="mx-auto max-w-[600px] px-3.5 py-2.5 sm:px-5">
+          <div className="flex items-center justify-between gap-2.5">
+            <Link href="/" className="flex min-w-0 shrink-0 items-center gap-2.5">
+              <Emblem size={30} />
+              <div className="leading-tight">
+                <p className="text-[16px] font-bold tracking-tight text-white">weRev Reporter</p>
+                <p className="text-[11px] font-medium text-emerald-100/70">Nigeria Election Intelligence</p>
+              </div>
+            </Link>
+
+            <div className="flex items-center gap-2">
+              <Link
+                href="/"
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 text-[12px] font-semibold text-white transition-colors hover:border-[#10e87a]/45 hover:bg-[#10e87a]/10"
+              >
+                <span className={cn("h-2 w-2 rounded-full", isOnline ? "bg-[#10e87a] live-dot" : "bg-warning")} />
                 <span>Live Results</span>
-                <ArrowUpRight className="h-3.5 w-3.5 text-info" />
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#10e87a]" />
               </Link>
-            </Button>
+
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Account and intro guide"
+                    className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/[0.05] text-slate-200 transition-colors hover:border-[#10e87a]/45 hover:text-white"
+                  >
+                    <User className="h-4 w-4" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60 border-white/15 bg-[#07140e] text-slate-100">
+                  <DropdownMenuLabel className="font-normal">
+                    <p className="text-[12px] font-semibold text-white">
+                      {user ? user.displayName || "Signed-in Reporter" : tg ? tg.initDataUnsafe.user?.first_name || "Telegram Observer" : "Guest Observer"}
+                    </p>
+                    <p className="truncate text-[11px] text-slate-400">
+                      {user?.email || (isOnline ? "Not signed in to Google" : "Offline mode")}
+                    </p>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator className="bg-white/10" />
+                  <DropdownMenuItem onClick={() => setShowOnboarding(true)} className="cursor-pointer gap-2 text-slate-200 focus:bg-white/[0.08] focus:text-white">
+                    <PlayCircle className="h-4 w-4 text-[#10e87a]" />
+                    Replay Onboarding
+                  </DropdownMenuItem>
+                  {!user ? (
+                    <DropdownMenuItem onClick={() => void signIn()} className="cursor-pointer gap-2 text-[#2ee88d] focus:bg-[#10e87a]/15 focus:text-[#6bf8ac]">
+                      <LogIn className="h-4 w-4" />
+                      Sign in with Google
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem onClick={() => void signOut()} className="cursor-pointer gap-2 text-rose-300 focus:bg-rose-500/15 focus:text-rose-200">
+                      <LogOut className="h-4 w-4" />
+                      Sign out
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
 
-          <div className="mt-2.5 grid grid-cols-2 rounded-md border border-border bg-muted p-0.5">
+          {/* Segmented Pill Toggle */}
+          <div className="mt-3 grid grid-cols-2 rounded-full border border-white/12 bg-white/[0.03] p-0.5">
             {(
               [
                 ["report", "Report EC8A", ClipboardList],
@@ -1344,165 +1455,295 @@ export default function MiniApp() {
                     haptic("light");
                   }}
                   className={cn(
-                    "flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-sm text-[12.5px] font-semibold transition-colors",
-                    active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                    "relative flex h-9 cursor-pointer items-center justify-center gap-2 rounded-full text-[13px] font-semibold transition-colors",
+                    active ? "text-white" : "text-slate-400 hover:text-slate-200",
                   )}
                 >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{label}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="miniapp-mode-pill"
+                      transition={{ type: "spring", bounce: 0, duration: 0.3 }}
+                      className="absolute inset-0 rounded-full border border-[#10e87a]/55 bg-gradient-to-r from-[#10e87a]/22 via-[#10e87a]/14 to-[#0d4d31]/30 shadow-[0_0_20px_-6px_rgba(16,232,122,0.55)]"
+                    />
+                  )}
+                  <Icon className={cn("relative z-10 h-4 w-4", active && "text-[#2ee88d]")} />
+                  <span className="relative z-10">{label}</span>
                 </button>
               );
             })}
           </div>
 
+          {/* 4-Node Circular Horizontal Stepper */}
           {mode === "report" && (
-            <div className="pt-2.5">
-              <div className="grid grid-cols-4 gap-1.5">
-                {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="h-1 overflow-hidden rounded-sm bg-muted">
-                    <div
-                      className={cn(
-                        "h-full transition-all duration-300",
-                        i < step ? "w-full bg-verified" : i === step ? "w-full bg-info" : "w-0",
+            <div className="px-2 pb-0.5 pt-3">
+              <div className="flex items-start justify-between">
+                {STEP_NODES.map((node, idx) => {
+                  const done = node.id < step;
+                  const current = node.id === step;
+                  const clickable = node.id < step || (node.id === 2 && !!pu);
+                  return (
+                    <div key={node.id} className="relative flex flex-1 flex-col items-center">
+                      {idx > 0 && (
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "absolute right-1/2 top-3.5 h-[2px] w-full -translate-y-1/2",
+                            node.id <= step ? "bg-[#10e87a]" : "bg-white/15",
+                          )}
+                        />
                       )}
-                    />
-                  </div>
-                ))}
-              </div>
-              <div className="mt-1.5 flex items-center justify-between text-[11.5px]">
-                <span className="font-semibold text-foreground">
-                  Step {step} of 4 <span className="font-normal text-muted-foreground">· {STEPS[step - 1]}</span>
-                </span>
-                {pu && step > 1 && (
-                  <span className="max-w-[48%] truncate font-mono text-[11px] tabular-nums text-muted-foreground">{pu.code}</span>
-                )}
+                      <button
+                        type="button"
+                        disabled={!clickable}
+                        onClick={() => {
+                          if (!clickable) return;
+                          tap();
+                          setStep(node.id);
+                        }}
+                        className={cn(
+                          "relative z-10 flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold transition-all",
+                          current
+                            ? "bg-[#10e87a] text-[#031a0f] shadow-[0_0_16px_rgba(16,232,122,0.6)]"
+                            : done
+                              ? "cursor-pointer border border-[#10e87a] bg-[#0a2b1c] text-[#2ee88d]"
+                              : "border border-white/25 bg-[#05100c] text-slate-300",
+                        )}
+                      >
+                        {done ? <Check className="h-3.5 w-3.5 stroke-[2.5]" /> : node.id}
+                      </button>
+                      <span
+                        className={cn(
+                          "mt-1 text-[10.5px] font-medium whitespace-nowrap",
+                          current ? "font-semibold text-white" : done ? "text-[#2ee88d]" : "text-slate-400",
+                        )}
+                      >
+                        {node.label}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
         </div>
       </header>
 
-      <main className="mx-auto max-w-[600px] space-y-4 px-3.5 pb-32 pt-4 sm:px-5">
-        {/* Connectivity / Google Sign-In / Offline Queue Bar */}
-        {(!isOnline || offlineQueue.length > 0 || !user) && (
-          <div className="rounded-lg border border-border bg-card px-3.5 py-2.5 text-[12px]">
+      <main className="relative z-10 mx-auto max-w-[600px] space-y-4 px-3.5 pb-40 pt-4 sm:px-5">
+        {/* Connectivity / Offline Queue Bar */}
+        {(!isOnline || offlineQueue.length > 0) && (
+          <div className="rounded-xl border border-warning/35 bg-warning/[0.08] px-3.5 py-2.5 text-[12px]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2 text-foreground">
+              <div className="flex min-w-0 items-center gap-2 text-amber-100">
                 {!isOnline ? (
                   <CloudOff className="h-4 w-4 shrink-0 text-warning" />
-                ) : offlineQueue.length > 0 ? (
-                  <RefreshCw className={cn("h-4 w-4 shrink-0 text-info", syncingQueue && "animate-spin")} />
                 ) : (
-                  <LogIn className="h-4 w-4 shrink-0 text-verified" />
+                  <RefreshCw className={cn("h-4 w-4 shrink-0 text-[#2ee88d]", syncingQueue && "animate-spin")} />
                 )}
                 <span className="truncate">
                   {!isOnline
                     ? `Offline mode · ${offlineQueue.length} queued locally`
-                    : offlineQueue.length > 0
-                      ? `${offlineQueue.length} queued report${offlineQueue.length === 1 ? "" : "s"} ready to sync`
-                      : "Sign in with Google to publish directly to live Firestore"}
+                    : `${offlineQueue.length} queued report${offlineQueue.length === 1 ? "" : "s"} ready to sync`}
                 </span>
               </div>
-              {!user ? (
-                <Button type="button" size="xs" onClick={() => void signIn()}>
-                  Google Sign-In
-                </Button>
-              ) : offlineQueue.length > 0 && isOnline ? (
+              {user && offlineQueue.length > 0 && isOnline && (
                 <Button type="button" variant="outline" size="xs" disabled={syncingQueue} onClick={() => void flushOfflineQueue()}>
                   {syncingQueue ? "Syncing…" : "Sync now"}
                 </Button>
-              ) : null}
+              )}
             </div>
           </div>
         )}
 
         {mode === "report" && step === 1 && (
           <section className="space-y-4">
-            <div>
-              <h1 className="text-[22px] font-bold tracking-tight text-foreground sm:text-[26px]">Locate your polling unit</h1>
-              <p className="mt-1 font-mono text-[12px] tabular-nums text-muted-foreground">
-                {totals
-                  ? `${fmt(totals.pollingUnits)} official INEC units · ${fmt(totals.wards)} wards · ${fmt(totals.lgas)} LGAs`
-                  : "Loading INEC polling unit directory…"}
+            {/* Split Hero Banner matching Attachment 1 */}
+            <div className="relative">
+              <p className="mb-1.5 text-[11.5px] font-semibold text-[#10e87a]">
+                Step 1 of 4 <span className="text-slate-400">·</span> Locate Your Polling Unit
               </p>
+              <div className="relative grid grid-cols-[1.12fr_0.88fr] items-center gap-2 sm:gap-4">
+                <div className="relative z-10 min-w-0">
+                  <h1 className="text-[30px] font-bold leading-[1.06] tracking-[-0.025em] text-white sm:text-[36px]">
+                    Locate your
+                    <br />
+                    <span className="text-[#10e87a]">polling unit</span>
+                  </h1>
+                  <p className="mt-2.5 max-w-[260px] text-[13px] leading-snug text-slate-300/90">
+                    Identify your official INEC polling location to continue with your report.
+                  </p>
+                </div>
+
+                <div className="relative h-[148px] w-full overflow-hidden rounded-xl sm:h-[176px]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/images/miniapp/hero-ballot.jpg"
+                    alt="Official translucent ballot box with Nigerian flag and map outline"
+                    className="h-full w-full object-cover object-center"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#030a07] via-[#030a07]/15 to-transparent"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#030a07] via-transparent to-[#030a07]/40"
+                  />
+                </div>
+              </div>
             </div>
 
-            {/* GPS Proximity Radar Card */}
-            <div className="rounded-lg border border-border bg-card p-4">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-verified/30 bg-verified/10 text-verified">
-                  <Crosshair className="h-5 w-5" />
+            {/* Glassmorphic Location Verified / GPS Card */}
+            <div className="overflow-hidden rounded-2xl border border-[#10e87a]/35 bg-[#071610]/85 shadow-[0_12px_40px_-16px_rgba(16,232,122,0.28)] backdrop-blur-md">
+              <div className="flex items-center gap-3.5 p-4">
+                <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-[#10e87a]/45 bg-[#10e87a]/12 shadow-[0_0_24px_-4px_rgba(16,232,122,0.5)]">
+                  <MapPin className="h-6 w-6 text-[#10e87a]" />
+                  {gps && dispDist != null && dispDist <= 0.5 && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-full border border-[#10e87a]/55 radar-ring"
+                    />
+                  )}
                 </div>
+
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-[15px] font-bold text-foreground">GPS Proximity Verification</h2>
-                  <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">
-                    {gpsMsg ||
-                      `Match your coordinates against ${totals ? fmt(totals.pollingUnits) + " " : ""}INEC polling units. Within 500 m adds +15 evidence weight.`}
+                  <div className="flex items-center gap-1.5">
+                    {gps && dispDist != null && dispDist <= 0.5 ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#10e87a]" />
+                    ) : (
+                      <Crosshair className="h-4 w-4 shrink-0 text-[#2ee88d]" />
+                    )}
+                    <h2 className="truncate text-[16px] font-bold text-[#7ef7b4]">
+                      {gps && dispDist != null && dispDist <= 0.5
+                        ? "Location Verified"
+                        : gps && dispDist != null
+                          ? "Outside 500 m Range"
+                          : "Verify GPS Location"}
+                    </h2>
+                  </div>
+                  <p className="mt-0.5 text-[12.5px] leading-snug text-slate-200/90">
+                    {gps && dispDist != null && dispDist <= 0.5
+                      ? "You're within range of a polling unit (+15 weight)."
+                      : gps && dispDist != null
+                        ? "You can still report manually or pick a nearby unit."
+                        : gpsMsg ||
+                          `Match against ${totals ? fmt(totals.pollingUnits) : "176,846"} INEC polling units for +15 proximity weight.`}
                   </p>
+                </div>
+
+                <div className="hidden shrink-0 flex-col items-end border-l border-white/12 pl-3 sm:flex">
+                  <div className="flex items-center gap-1 text-[11px] font-semibold text-white">
+                    <SignalHigh className={cn("h-4 w-4", gps ? "text-[#10e87a]" : "text-slate-400")} />
+                    <span>GPS</span>
+                  </div>
+                  <span className={cn("mt-0.5 text-[11px] font-medium", gps ? "text-[#2ee88d]" : "text-slate-400")}>
+                    {gps ? (gps.accuracy <= 60 ? "Strong" : "Active") : "Idle"}
+                  </span>
                 </div>
               </div>
 
-              {gps && dispDist != null && (
-                <div
-                  className={cn(
-                    "mt-3 flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-[12px]",
-                    dispDist <= 0.5
-                      ? "border-verified/35 bg-verified/[0.08] text-emerald-100"
-                      : "border-warning/35 bg-warning/[0.08] text-amber-100",
-                  )}
-                >
-                  <div className="min-w-0">
-                    <p className="font-semibold">
-                      {dispDist <= 0.5 ? "GPS-Verified" : "Outside 500 m radius"} ·{" "}
-                      <span className="font-mono tabular-nums">{fmtDist(dispDist)}</span>
-                    </p>
-                    <p className="text-[11px] opacity-80">
-                      {dispDist <= 0.5 ? "+15 proximity weight applied" : "No GPS weight · reporting still permitted"}
-                    </p>
+              {(pu || near.length > 0) && (
+                <div className="border-t border-white/10 bg-black/25 px-4 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1 text-[11px] font-medium text-[#2ee88d]">
+                        <MapPin className="h-3 w-3 shrink-0" />
+                        <span>{pu ? "Selected Polling Unit" : "Nearest Polling Unit"}</span>
+                      </p>
+                      <p className="mt-0.5 truncate text-[14.5px] font-bold text-white">
+                        {pu ? pu.name : near[0].name}
+                      </p>
+                      <p className="truncate text-[12px] text-slate-300/85">
+                        {pu && st
+                          ? `${ward ? titleCase(ward.name) + ", " : ""}${lga ? titleCase(lga.name) + ", " : ""}${st.name}`
+                          : `${titleCase(near[0].ward)}, ${titleCase(near[0].lga)}`}
+                      </p>
+                    </div>
+                    {dispDist != null && (
+                      <div className="shrink-0 text-right">
+                        <p className="flex items-center justify-end gap-1 font-mono text-[13px] font-bold tabular-nums text-white">
+                          <Footprints className="h-3.5 w-3.5 text-[#2ee88d]" />
+                          ≈ {fmtDist(dispDist)}
+                        </p>
+                        {walkMinutes != null && walkMinutes <= 45 && (
+                          <p className="text-[11px] text-slate-400">(~ {walkMinutes} min walk)</p>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  {dispDist <= 0.5 && <span className="font-mono text-[12px] font-bold text-verified">+15</span>}
+
+                  {activePuLat != null && activePuLng != null && (
+                    <a
+                      href={`https://www.google.com/maps?q=${activePuLat},${activePuLng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-3 flex h-10 w-full items-center justify-between rounded-xl border border-white/12 bg-white/[0.04] px-3.5 text-[13px] font-semibold text-white transition-colors hover:border-[#10e87a]/40 hover:bg-[#10e87a]/10"
+                    >
+                      <span className="flex items-center gap-2">
+                        <MapIcon className="h-4 w-4 text-[#2ee88d]" />
+                        View on Map
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-slate-300" />
+                    </a>
+                  )}
                 </div>
               )}
 
-              <Button type="button" onClick={() => { tap(); locate(); }} className="mt-3.5 w-full bg-verified text-verified-foreground hover:bg-verified/90">
-                <Crosshair className="h-4 w-4" />
-                {gps ? "Re-scan Location" : "Detect Nearest Polling Unit"}
-              </Button>
+              <div className="border-t border-white/10 p-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    tap();
+                    locate();
+                  }}
+                  className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#10e87a]/45 bg-[#10e87a]/14 text-[13px] font-semibold text-[#6bf8ac] transition-colors hover:bg-[#10e87a]/22 active:scale-[0.98]"
+                >
+                  <Crosshair className="h-4 w-4" />
+                  {gps ? "Re-scan GPS Location" : "Detect Nearest Polling Unit"}
+                </button>
+              </div>
 
               {near.length > 1 && (
-                <div className="mt-3 divide-y divide-border overflow-hidden rounded-md border border-border bg-background/50">
+                <div className="divide-y divide-white/10 border-t border-white/10 bg-black/30">
                   {near.map((nn) => (
                     <button
                       key={nn.code}
                       type="button"
                       onClick={() => choose(nn)}
                       className={cn(
-                        "flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left text-[12.5px] transition-colors hover:bg-muted/50",
-                        puCode === nn.code ? "bg-verified/10 text-foreground" : "text-muted-foreground",
+                        "flex w-full cursor-pointer items-center justify-between gap-2 px-4 py-2.5 text-left text-[12.5px] transition-colors hover:bg-white/[0.05]",
+                        puCode === nn.code ? "bg-[#10e87a]/12 text-white" : "text-slate-300",
                       )}
                     >
-                      <span className="min-w-0 truncate font-medium text-foreground">{nn.name}</span>
-                      <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{fmtDist(nn.distanceKm)}</span>
+                      <span className="min-w-0 truncate font-medium text-white">{nn.name}</span>
+                      <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-400">{fmtDist(nn.distanceKm)}</span>
                     </button>
                   ))}
                 </div>
               )}
             </div>
 
-            {quickStates}
+            {/* OR Divider */}
+            <div className="flex items-center gap-3 py-0.5">
+              <span className="h-px flex-1 bg-white/12" />
+              <span className="text-[11px] font-semibold tracking-[0.14em] text-slate-400">OR</span>
+              <span className="h-px flex-1 bg-white/12" />
+            </div>
+
+            {/* 2×2 Manual Selector Grid */}
             {locationCard}
-            {puStrip}
+
+            {quickStates}
 
             {witness && (
-              <div className="rounded-lg border border-border bg-card p-4">
+              <div className="rounded-2xl border border-white/12 bg-[#07130e]/90 p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-warning/30 bg-warning/10 text-warning">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-warning/30 bg-warning/10 text-warning">
                       <Users className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-[14px] font-bold text-foreground">Needs a Second Witness</p>
-                      <p className="truncate font-mono text-[11px] tabular-nums text-muted-foreground">
+                      <p className="text-[14px] font-bold text-white">Needs a Second Witness</p>
+                      <p className="truncate font-mono text-[11px] tabular-nums text-slate-400">
                         {witness.src === "gps"
                           ? `${fmt(witness.counts.disputed)} disputed · ${fmt(witness.counts.pending_verification)} single · ${witness.radiusKm} km`
                           : `${fmt(witness.counts.disputed)} disputed · ${fmt(witness.counts.pending_verification)} single-witness in ${st?.name ?? "state"}`}
@@ -1510,7 +1751,7 @@ export default function MiniApp() {
                     </div>
                   </div>
                   {witness.src === "gps" ? (
-                    <div className="inline-flex shrink-0 rounded-md border border-border bg-muted p-0.5">
+                    <div className="inline-flex shrink-0 rounded-md border border-white/12 bg-black/35 p-0.5">
                       {[2, 5].map((km) => (
                         <button
                           key={km}
@@ -1518,7 +1759,7 @@ export default function MiniApp() {
                           onClick={() => setRadius(km)}
                           className={cn(
                             "cursor-pointer rounded-sm px-2 py-1 font-mono text-[11px] font-semibold",
-                            radius === km ? "bg-card text-foreground" : "text-muted-foreground",
+                            radius === km ? "bg-[#10e87a]/20 text-[#2ee88d]" : "text-slate-400",
                           )}
                         >
                           {km} km
@@ -1526,25 +1767,25 @@ export default function MiniApp() {
                       ))}
                     </div>
                   ) : witness.items.length === 0 ? (
-                    <span className="text-[11px] font-medium text-muted-foreground">All clear</span>
+                    <span className="text-[11px] font-medium text-slate-400">All clear</span>
                   ) : null}
                 </div>
 
                 {witness.items.length > 0 && (
-                  <div className="mt-3 divide-y divide-border overflow-hidden rounded-md border border-border bg-background/40">
+                  <div className="mt-3 divide-y divide-white/10 overflow-hidden rounded-xl border border-white/10 bg-black/30">
                     {(wAll ? witness.items.slice(0, 15) : witness.items.slice(0, 2)).map((it) => (
-                      <div key={it.code} className={cn("flex items-center gap-2.5 px-3 py-2.5", puCode === it.code && "bg-verified/10")}>
+                      <div key={it.code} className={cn("flex items-center gap-2.5 px-3 py-2.5", puCode === it.code && "bg-[#10e87a]/10")}>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
                             <WitnessBadge status={it.status} />
                             {it.distanceM != null && (
-                              <span className="font-mono text-[10.5px] tabular-nums text-muted-foreground">
+                              <span className="font-mono text-[10.5px] tabular-nums text-slate-400">
                                 {it.distanceM < 1000 ? `${it.distanceM} m` : `${(it.distanceM / 1000).toFixed(1)} km`}
                               </span>
                             )}
                           </div>
-                          <p className="mt-0.5 truncate text-[12.5px] font-semibold text-foreground">{it.name}</p>
-                          <p className="truncate font-mono text-[10.5px] text-muted-foreground">
+                          <p className="mt-0.5 truncate text-[12.5px] font-semibold text-white">{it.name}</p>
+                          <p className="truncate font-mono text-[10.5px] text-slate-400">
                             {it.code} · {titleCase(it.ward)}
                           </p>
                         </div>
@@ -1568,7 +1809,7 @@ export default function MiniApp() {
                   <button
                     type="button"
                     onClick={() => setWAll(!wAll)}
-                    className="mt-2.5 w-full cursor-pointer text-center text-[12px] font-semibold text-info hover:underline"
+                    className="mt-2.5 w-full cursor-pointer text-center text-[12px] font-semibold text-[#2ee88d] hover:underline"
                   >
                     {wAll ? "Show fewer" : `Show ${Math.min(15, witness.items.length)} nearest`}
                   </button>
@@ -2210,18 +2451,18 @@ export default function MiniApp() {
       </main>
 
       {mode === "report" && step < 4 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur-md">
-          <div className="mx-auto max-w-[600px] px-3.5 py-2.5 pb-[max(12px,env(safe-area-inset-bottom))] sm:px-5">
-            {busy && <p className="pb-1.5 text-center text-[12px] text-muted-foreground">{busy}</p>}
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#030a07]/92 backdrop-blur-xl">
+          <div className="mx-auto max-w-[600px] px-3.5 pb-[max(10px,env(safe-area-inset-bottom))] pt-2.5 sm:px-5">
+            {busy && <p className="pb-1.5 text-center text-[12px] text-slate-300">{busy}</p>}
             {step === 2 && ballot.length > 0 && (
               <div className="flex items-center justify-between pb-2 text-[12px]">
-                <span className="text-muted-foreground">
-                  Party sum <span className="font-mono text-[14px] font-bold tabular-nums text-foreground">{fmt(nums.sum)}</span>
+                <span className="text-slate-400">
+                  Party sum <span className="font-mono text-[14px] font-bold tabular-nums text-white">{fmt(nums.sum)}</span>
                 </span>
                 <span
                   className={cn(
                     "font-mono font-semibold tabular-nums",
-                    nums.sumOk ? "text-emerald-300" : valid !== "" ? "text-amber-300" : "text-muted-foreground",
+                    nums.sumOk ? "text-[#2ee88d]" : valid !== "" ? "text-amber-300" : "text-slate-400",
                   )}
                 >
                   {valid === "" ? "Enter valid votes" : nums.sumOk ? `✓ Matches valid ${fmt(nums.va)}` : `≠ Valid ${fmt(nums.va)}`}
@@ -2230,59 +2471,67 @@ export default function MiniApp() {
             )}
             <div className="flex gap-2">
               {step > 1 && (
-                <Button
+                <button
                   type="button"
-                  variant="outline"
-                  size="lg"
-                  className="w-11 shrink-0 px-0"
                   aria-label="Back"
                   onClick={() => {
                     tap();
                     setStep((step - 1) as Step);
                   }}
+                  className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-white transition-colors hover:bg-white/[0.1] active:scale-95"
                 >
-                  <ArrowLeft className="h-4 w-4" />
-                </Button>
+                  <ArrowLeft className="h-4.5 w-4.5" />
+                </button>
               )}
               {step === 1 && (
-                <Button
+                <button
                   type="button"
-                  size="lg"
                   disabled={!pu}
                   onClick={() => {
                     tap();
                     setStep(2);
                   }}
-                  className="flex-1 bg-verified text-verified-foreground hover:bg-verified/90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+                  className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#0fd876] via-[#10e87a] to-[#08cb6c] px-6 text-[15px] font-bold text-[#031a0f] shadow-[0_8px_28px_-8px_rgba(16,232,122,0.55)] transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-white/10 disabled:bg-none disabled:text-slate-400 disabled:shadow-none"
                 >
-                  {pu ? "Continue to tallies" : "Select your polling unit"}
-                </Button>
+                  <span>{pu ? "Continue to Step 2" : "Select your polling unit"}</span>
+                  {pu && <ChevronRight className="h-4.5 w-4.5 stroke-[2.5]" />}
+                </button>
               )}
               {step === 2 && (
-                <Button
+                <button
                   type="button"
-                  size="lg"
                   disabled={nums.errs.length > 0}
                   onClick={() => {
                     tap();
                     setStep(3);
                   }}
-                  className="flex-1 bg-verified text-verified-foreground hover:bg-verified/90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+                  className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#0fd876] via-[#10e87a] to-[#08cb6c] px-6 text-[15px] font-bold text-[#031a0f] shadow-[0_8px_28px_-8px_rgba(16,232,122,0.55)] transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-white/10 disabled:bg-none disabled:text-slate-400 disabled:shadow-none"
                 >
-                  Continue to evidence
-                </Button>
+                  <span>Continue to Evidence</span>
+                  <ChevronRight className="h-4.5 w-4.5 stroke-[2.5]" />
+                </button>
               )}
               {step === 3 && (
-                <Button
+                <button
                   type="button"
-                  size="lg"
                   disabled={!!busy}
                   onClick={submit}
-                  className="flex-1 bg-verified text-verified-foreground hover:bg-verified/90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+                  className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#0fd876] via-[#10e87a] to-[#08cb6c] px-6 text-[15px] font-bold text-[#031a0f] shadow-[0_8px_28px_-8px_rgba(16,232,122,0.55)] transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-white/10 disabled:bg-none disabled:text-slate-400 disabled:shadow-none"
                 >
                   {weight >= 40 ? `Submit · weight ${weight}` : "Submit text-only report"}
-                </Button>
+                </button>
               )}
+            </div>
+
+            <div className="mt-2.5 flex items-center justify-between text-[10.5px] text-slate-400">
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#10e87a]" />
+                Trusted · Secure · Transparent
+              </span>
+              <span className="inline-flex items-center gap-1">
+                Powered by <span className="font-semibold text-white">weRev</span>
+                <Emblem size={14} />
+              </span>
             </div>
           </div>
         </div>
@@ -2304,6 +2553,7 @@ export default function MiniApp() {
         />
       )}
     </div>
+    </MotionConfig>
   );
 }
 
