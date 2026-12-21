@@ -23,8 +23,6 @@ import {
   Footprints,
   Layers,
   LayoutGrid,
-  LogIn,
-  LogOut,
   Map as MapIcon,
   MapPin,
   PlayCircle,
@@ -438,10 +436,21 @@ function PickerSheet({
 }
 
 export default function MiniApp() {
-  const { user, signIn, signOut, submitToCloud, pulseToCloud, offlineQueue, isOnline, syncingQueue, flushOfflineQueue, submissions, pulses, liveCount } =
+  const { submitToCloud, pulseToCloud, offlineQueue, isOnline, syncingQueue, flushOfflineQueue, submissions, pulses, liveCount } =
     useLiveData();
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [tg, setTg] = useState<TgWebApp | null>(null);
+  const [deviceId, setDeviceId] = useState<string>("device-anon");
+  const tgUser = tg?.initDataUnsafe?.user ?? null;
+  const hasTelegramAuth = !!tg?.initData || !!tgUser?.id;
+  const reporterLabel = tgUser
+    ? [tgUser.first_name, tgUser.username ? `@${tgUser.username}` : ""].filter(Boolean).join(" ") || "Telegram Reporter"
+    : "Telegram Reporter";
+  const reporterIdLabel = tgUser
+    ? `Telegram ID: ${tgUser.id}`
+    : isOnline
+      ? "Telegram / Device session"
+      : "Offline mode";
   const [queuedNotice, setQueuedNotice] = useState(false);
   const [step, setStep] = useState<Step>(1);
   const [stepDirection, setStepDirection] = useState<1 | -1>(1);
@@ -496,8 +505,16 @@ export default function MiniApp() {
   const [sheet, setSheet] = useState<SheetKind | null>(null);
 
   useEffect(() => {
+    try {
+      let dId = localStorage.getItem("ourvoice_device_id");
+      if (!dId || !/^[A-Za-z0-9_-]{8,64}$/.test(dId)) {
+        dId = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `dev_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem("ourvoice_device_id", dId);
+      }
+      setDeviceId(dId);
+    } catch {}
     const w = window.Telegram?.WebApp;
-    if (w && w.initData) {
+    if (w && (w.initData || w.initDataUnsafe?.user)) {
       w.ready();
       w.expand();
       try {
@@ -955,35 +972,62 @@ export default function MiniApp() {
     setPulseMsg(null);
     try {
       const gpsMatch = gpsOk;
-      const cloudRes = await pulseToCloud({
-        puCode: pu.code,
-        puName: pu.name,
-        stateCode: st.code,
-        lga: lga?.name ?? "",
-        tag,
-        note: pulseNote.trim() || null,
-        gpsMatch,
-      });
-      if (!cloudRes.ok) throw new Error(cloudRes.error || "Could not log pulse");
+      let pulseId = `pls_${Date.now()}`;
+      let queued = false;
+      let verified = hasTelegramAuth;
+
+      if (isOnline) {
+        const res = await fetch("/api/pulse", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            puCode: pu.code,
+            tag,
+            note: pulseNote.trim() || null,
+            gps: gpsMatch && gps ? { lat: gps.lat, lng: gps.lng } : null,
+            initData: tg?.initData || undefined,
+            telegramUserId: tgUser?.id,
+            deviceId,
+          }),
+        });
+        const data = (await res.json()) as { ok?: boolean; id?: string; error?: string; telegramVerified?: boolean };
+        if (!res.ok || !data.ok) throw new Error(data.error || "Could not log pulse");
+        if (data.id) pulseId = data.id;
+        if (typeof data.telegramVerified === "boolean") verified = data.telegramVerified;
+      } else {
+        const cloudRes = await pulseToCloud({
+          puCode: pu.code,
+          puName: pu.name,
+          stateCode: st.code,
+          lga: lga?.name ?? "",
+          tag,
+          note: pulseNote.trim() || null,
+          gpsMatch,
+        });
+        if (!cloudRes.ok) throw new Error(cloudRes.error || "Could not log pulse");
+        pulseId = cloudRes.id;
+        queued = cloudRes.queued;
+      }
+
       setLocalPulses((prev) => [
         {
-          id: cloudRes.id,
+          id: pulseId,
           tag,
           puCode: pu.code,
           puName: pu.name,
           stateCode: st.code,
           lga: lga?.name ?? "",
           note: pulseNote.trim() || null,
-          telegramVerified: !!user,
+          telegramVerified: verified,
           gpsMatch,
           createdAt: Date.now(),
         },
-        ...prev.filter((x) => x.id !== cloudRes.id),
+        ...prev.filter((x) => x.id !== pulseId),
       ]);
       setPulseMsg({
         ok: true,
-        text: cloudRes.queued
-          ? `Saved offline: “${PULSE_BY_ID[tag].label}” queued for ${!isOnline ? "reconnect" : "sign-in"} sync.`
+        text: queued
+          ? `Saved offline: “${PULSE_BY_ID[tag].label}” queued for reconnect.`
           : `Logged “${PULSE_BY_ID[tag].label}” live at ${pu.name}${gpsMatch ? " · GPS verified" : ""}`,
       });
       setPulseNote("");
@@ -1009,7 +1053,7 @@ export default function MiniApp() {
 
   async function submit() {
     if (!pu || !st) return;
-    setBusy(isOnline && user ? "Publishing to live Firestore…" : "Saving to offline queue…");
+    setBusy(isOnline ? "Publishing report via Telegram ID…" : "Saving to offline queue…");
     setError(null);
     setQueuedNotice(false);
     try {
@@ -1047,58 +1091,91 @@ export default function MiniApp() {
         ocrMismatches: mismatches,
         survey: surveyOn ? { votedFor, experience, issues } : null,
       };
-      const cloudRes = await submitToCloud(payload, photo?.url ?? null, video?.url ?? null);
-      if (!cloudRes.ok) throw new Error(cloudRes.error || "Submission failed");
 
-      const syntheticSub = {
-        id: cloudRes.id,
-        puId: pu.code,
-        tier,
-        race: payload.race,
-        userId: user?.uid ?? "offline-local",
-        votes: nums.v,
-        accredited: nums.a,
-        valid: nums.va,
-        rejected: nums.r,
-        hasVideo: hasValidVideo,
-        hasPhoto: hasValidPhoto,
-        gpsMatch: gpsOk,
-        weight,
-        telegramVerified: !!user,
-        seeded: false,
-        createdAt: Date.now(),
-      };
-      const existingAtPu = submissions.filter((s) => s.puId === pu.code && s.tier === tier);
-      const consensus = computeConsensus([...existingAtPu, syntheticSub]);
-      setQueuedNotice(cloudRes.queued);
+      if (isOnline) {
+        const res = await fetch("/api/submissions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...payload,
+            gps: gpsOk && gps ? { lat: gps.lat, lng: gps.lng, accuracy: gps.accuracy } : null,
+            ocrTallies,
+            photoUrl: photo?.url ?? null,
+            videoUrl: video?.url ?? null,
+            initData: tg?.initData || undefined,
+            telegramUserId: tgUser?.id,
+            deviceId,
+          }),
+        });
+        const data = (await res.json()) as SubmitResponse & { ok?: boolean; id?: string; error?: string };
+        if (!res.ok || !data.ok) throw new Error(data.error || "Submission failed");
 
-      setResult({
-        ok: true,
-        submissionId: cloudRes.id,
-        weight,
-        breakdown: { video: hasValidVideo ? 45 : 0, photo: hasValidPhoto ? 40 : 0, gps: gpsOk ? 15 : 0 },
-        evidenceBacked: hasValidVideo || hasValidPhoto,
-        gpsDistanceKm: payload.gpsDistanceKm,
-        duplicateMedia: false,
-        ocrMismatch: payload.ocrMismatch,
-        ocrMismatches: mismatches,
-        matchingCitizens: consensus.matchingEvidence,
-        pu: { code: pu.code, name: pu.name, ward: ward?.name ?? wardCode, lga: lga?.name ?? lgaCode, state: st.name },
-        race: payload.race,
-        consensus: {
-          status: consensus.status,
-          reason: cloudRes.queued
-            ? !isOnline
-              ? "Saved in your device's offline queue. It will publish automatically to Firestore once your signal returns."
-              : "Saved safely in your device queue. Sign in with Google above to publish it to the live Firestore monitor."
-            : consensus.reason,
-          matchingEvidence: consensus.matchingEvidence,
-          overruledUnsupported: consensus.overruledUnsupported,
-          totalSubmissions: consensus.totalSubmissions,
-          winner: consensus.winner,
-          youMatchConsensus: true,
-        },
-      });
+        setQueuedNotice(false);
+        setResult({
+          ok: true,
+          submissionId: data.submissionId ?? data.id ?? `sub_${Date.now()}`,
+          weight: data.weight ?? weight,
+          breakdown: data.breakdown ?? { video: hasValidVideo ? 45 : 0, photo: hasValidPhoto ? 40 : 0, gps: gpsOk ? 15 : 0 },
+          evidenceBacked: data.evidenceBacked ?? (hasValidVideo || hasValidPhoto),
+          gpsDistanceKm: data.gpsDistanceKm ?? payload.gpsDistanceKm,
+          duplicateMedia: data.duplicateMedia ?? false,
+          ocrMismatch: payload.ocrMismatch,
+          ocrMismatches: mismatches,
+          matchingCitizens: data.matchingCitizens ?? data.consensus?.matchingEvidence ?? 1,
+          pu: data.pu ?? { code: pu.code, name: pu.name, ward: ward?.name ?? wardCode, lga: lga?.name ?? lgaCode, state: st.name },
+          race: data.race ?? payload.race,
+          consensus: data.consensus,
+        });
+      } else {
+        const cloudRes = await submitToCloud(payload, photo?.url ?? null, video?.url ?? null);
+        if (!cloudRes.ok) throw new Error(cloudRes.error || "Submission failed");
+
+        const syntheticSub = {
+          id: cloudRes.id,
+          puId: pu.code,
+          tier,
+          race: payload.race,
+          userId: tgUser ? `tg:${tgUser.id}` : deviceId,
+          votes: nums.v,
+          accredited: nums.a,
+          valid: nums.va,
+          rejected: nums.r,
+          hasVideo: hasValidVideo,
+          hasPhoto: hasValidPhoto,
+          gpsMatch: gpsOk,
+          weight,
+          telegramVerified: hasTelegramAuth,
+          seeded: false,
+          createdAt: Date.now(),
+        };
+        const existingAtPu = submissions.filter((s) => s.puId === pu.code && s.tier === tier);
+        const consensus = computeConsensus([...existingAtPu, syntheticSub]);
+        setQueuedNotice(cloudRes.queued);
+
+        setResult({
+          ok: true,
+          submissionId: cloudRes.id,
+          weight,
+          breakdown: { video: hasValidVideo ? 45 : 0, photo: hasValidPhoto ? 40 : 0, gps: gpsOk ? 15 : 0 },
+          evidenceBacked: hasValidVideo || hasValidPhoto,
+          gpsDistanceKm: payload.gpsDistanceKm,
+          duplicateMedia: false,
+          ocrMismatch: payload.ocrMismatch,
+          ocrMismatches: mismatches,
+          matchingCitizens: consensus.matchingEvidence,
+          pu: { code: pu.code, name: pu.name, ward: ward?.name ?? wardCode, lga: lga?.name ?? lgaCode, state: st.name },
+          race: payload.race,
+          consensus: {
+            status: consensus.status,
+            reason: "Saved in your device's offline queue. It will publish automatically once your signal returns.",
+            matchingEvidence: consensus.matchingEvidence,
+            overruledUnsupported: consensus.overruledUnsupported,
+            totalSubmissions: consensus.totalSubmissions,
+            winner: consensus.winner,
+            youMatchConsensus: true,
+          },
+        });
+      }
       goStep(4);
       haptic("success");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1371,11 +1448,6 @@ export default function MiniApp() {
     setShowOnboarding(false);
   };
 
-  const handleOnboardingSignIn = async (): Promise<boolean> => {
-    const u = await signIn();
-    return !!u;
-  };
-
   const activePuLat = pu?.lat ?? gps?.lat ?? null;
   const activePuLng = pu?.lng ?? gps?.lng ?? null;
   const walkMinutes = dispDist != null ? Math.max(1, Math.round((dispDist * 1000) / 80)) : null;
@@ -1394,10 +1466,8 @@ export default function MiniApp() {
           <MiniAppOnboarding
             key="miniapp-onboarding"
             onComplete={completeOnboarding}
-            onSignIn={handleOnboardingSignIn}
             liveCount={liveCount}
             totalPollingUnits={totals?.pollingUnits ?? 0}
-            userEmail={user?.email ?? null}
           />
         )}
       </AnimatePresence>
@@ -1437,10 +1507,10 @@ export default function MiniApp() {
                 <DropdownMenuContent align="end" className="w-60 border-white/15 bg-[#07140e] text-slate-100">
                   <DropdownMenuLabel className="font-normal">
                     <p className="text-[12px] font-semibold text-white">
-                      {user ? user.displayName || "Signed-in Reporter" : tg ? tg.initDataUnsafe.user?.first_name || "Telegram Observer" : "Guest Observer"}
+                      {reporterLabel}
                     </p>
                     <p className="truncate text-[11px] text-slate-400">
-                      {user?.email || (isOnline ? "Not signed in to Google" : "Offline mode")}
+                      {reporterIdLabel}
                     </p>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator className="bg-white/10" />
@@ -1448,17 +1518,6 @@ export default function MiniApp() {
                     <PlayCircle className="h-4 w-4 text-[#10e87a]" />
                     Replay Onboarding
                   </DropdownMenuItem>
-                  {!user ? (
-                    <DropdownMenuItem onClick={() => void signIn()} className="cursor-pointer gap-2 text-[#2ee88d] focus:bg-[#10e87a]/15 focus:text-[#6bf8ac]">
-                      <LogIn className="h-4 w-4" />
-                      Sign in with Google
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem onClick={() => void signOut()} className="cursor-pointer gap-2 text-rose-300 focus:bg-rose-500/15 focus:text-rose-200">
-                      <LogOut className="h-4 w-4" />
-                      Sign out
-                    </DropdownMenuItem>
-                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -1588,7 +1647,7 @@ export default function MiniApp() {
                     : `${offlineQueue.length} queued report${offlineQueue.length === 1 ? "" : "s"} ready to sync`}
                 </span>
               </div>
-              {user && offlineQueue.length > 0 && isOnline && (
+              {offlineQueue.length > 0 && isOnline && (
                 <Button type="button" variant="outline" size="xs" disabled={syncingQueue} onClick={() => void flushOfflineQueue()}>
                   {syncingQueue ? "Syncing…" : "Sync now"}
                 </Button>

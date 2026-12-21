@@ -20,10 +20,8 @@ import { Emblem } from "./ui";
 
 export interface MiniAppOnboardingProps {
   onComplete: () => void;
-  onSignIn: () => Promise<boolean>;
   liveCount: number;
   totalPollingUnits: number;
-  userEmail?: string | null;
 }
 
 const SLIDE_COUNT = 4;
@@ -31,14 +29,11 @@ const SPRING = { type: "spring" as const, damping: 28, stiffness: 310, mass: 0.9
 
 export function MiniAppOnboarding({
   onComplete,
-  onSignIn,
   liveCount,
   totalPollingUnits,
-  userEmail,
 }: MiniAppOnboardingProps) {
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
-  const [signingIn, setSigningIn] = useState(false);
 
   const goTo = useCallback(
     (next: number) => {
@@ -54,16 +49,6 @@ export function MiniAppOnboarding({
     if (index < SLIDE_COUNT - 1) goTo(index + 1);
     else onComplete();
   }, [index, goTo, onComplete]);
-
-  const handleSignInClick = useCallback(async () => {
-    setSigningIn(true);
-    try {
-      const ok = await onSignIn();
-      if (ok) onComplete();
-    } finally {
-      setSigningIn(false);
-    }
-  }, [onSignIn, onComplete]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -396,38 +381,12 @@ export function MiniAppOnboarding({
                 <ArrowRight className="h-4 w-4 stroke-[2.5]" />
               </button>
 
-              {index === 0 && !userEmail && (
-                <p className="mt-2.5 text-center text-[13px] text-slate-300/85">
-                  Already have an account?{" "}
-                  <button
-                    type="button"
-                    disabled={signingIn}
-                    onClick={() => void handleSignInClick()}
-                    className="cursor-pointer font-semibold text-[#10e87a] hover:underline disabled:opacity-60"
-                  >
-                    {signingIn ? "Signing in..." : "Sign In"}
-                  </button>
-                </p>
-              )}
-
               {index === 3 && (
-                <>
-                  {!userEmail && (
-                    <button
-                      type="button"
-                      disabled={signingIn}
-                      onClick={() => void handleSignInClick()}
-                      className="mt-2 flex h-11 w-full cursor-pointer items-center justify-center rounded-full border border-white/25 bg-white/[0.03] px-6 text-[14px] font-semibold text-white transition-colors hover:bg-white/[0.08] active:scale-[0.98] disabled:opacity-60"
-                    >
-                      {signingIn ? "Opening Google..." : "Sign In with Google"}
-                    </button>
-                  )}
-                  <div className="mt-2.5 flex items-center justify-center gap-1.5 text-[10.5px] font-semibold tracking-[0.14em] text-slate-400">
-                    <span>POWERED BY</span>
-                    <span className="font-bold tracking-tight text-white">weRev</span>
-                    <Emblem size={14} />
-                  </div>
-                </>
+                <div className="mt-2.5 flex items-center justify-center gap-1.5 text-[10.5px] font-semibold tracking-[0.14em] text-slate-400">
+                  <span>POWERED BY</span>
+                  <span className="font-bold tracking-tight text-white">weRev</span>
+                  <Emblem size={14} />
+                </div>
               )}
             </div>
           </motion.div>
