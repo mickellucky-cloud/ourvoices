@@ -336,6 +336,30 @@ input[type="number"]::-webkit-outer-spin-button {
     0 18px 36px -22px rgba(0, 0, 0, 0.95);
 }
 
+/* ── Web3 Graphics Onboarding Utilities ── */
+@keyframes conic-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.web3-conic-spin {
+  animation: conic-spin 8s linear infinite;
+}
+
+.web3-mesh-void {
+  background-color: #04070d;
+  background-image:
+    radial-gradient(ellipse 70% 50% at 15% 18%, rgba(0, 240, 255, 0.16), transparent 55%),
+    radial-gradient(ellipse 65% 55% at 85% 12%, rgba(0, 255, 136, 0.18), transparent 58%),
+    radial-gradient(ellipse 55% 45% at 50% 88%, rgba(245, 158, 11, 0.1), transparent 62%),
+    radial-gradient(ellipse 60% 50% at 78% 72%, rgba(138, 43, 226, 0.11), transparent 60%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .web3-conic-spin {
+    animation: none !important;
+  }
+}
+
 /* Crisp light-paper override for Audit PDF / Print */
 @media print {
   html,
