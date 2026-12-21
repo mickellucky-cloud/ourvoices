@@ -103,35 +103,35 @@ export default function CandidateDirectory({
   const isNigerRepsPending = scope === "reps" && filterState === "NI";
 
   return (
-    <section id="directory" className="rounded-lg border border-border bg-card">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border px-5 py-4">
+    <section id="directory" className="rounded-2xl border border-white/10 bg-[#07140e]/92 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 px-5 py-4">
         <div>
-          <p className="label-caps flex items-center gap-1.5 text-info">
+          <p className="label-caps flex items-center gap-1.5 text-[#2ee88d]">
             <Users className="h-3.5 w-3.5" />
             2027 INEC Candidate &amp; Slate Directory
           </p>
-          <h2 className="mt-1 text-[18px] font-bold tracking-tight text-foreground sm:text-[20px]">
+          <h2 className="mt-1 text-[18px] font-bold tracking-tight text-white sm:text-[20px]">
             Candidates, Portraits &amp; Verified Bios
           </h2>
-          <p className="mt-0.5 text-[12.5px] text-muted-foreground">
+          <p className="mt-0.5 text-[12.5px] text-slate-400">
             Tap any candidate or ticket across Presidential, Governorship (28 states), Senate (109 districts), House of Reps (360 seats), and State Assembly (993 seats) to open their profile.
           </p>
         </div>
 
-        <div className="flex items-center gap-4 text-right font-mono text-[11.5px] tabular-nums text-muted-foreground">
+        <div className="flex items-center gap-4 text-right font-mono text-[11.5px] tabular-nums text-slate-400">
           <div>
-            <span className="block text-[15px] font-bold text-foreground">{fmt(entries.length)}</span>
+            <span className="block text-[15px] font-bold text-white">{fmt(entries.length)}</span>
             <span>Entries</span>
           </div>
-          <div className="border-l border-border pl-4">
-            <span className="block text-[15px] font-bold text-emerald-300">{fmt(portraitCount)}</span>
+          <div className="border-l border-white/10 pl-4">
+            <span className="block text-[15px] font-bold text-[#2ee88d]">{fmt(portraitCount)}</span>
             <span>Photo Portraits</span>
           </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/25 px-5 py-3">
-        <div className="inline-flex flex-wrap rounded-md border border-border bg-muted p-0.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-black/20 px-5 py-3">
+        <div className="inline-flex flex-wrap rounded-full border border-white/10 bg-[#030a07]/70 p-0.5">
           {(
             [
               ["presidential", "Presidential (19)"],
@@ -150,8 +150,8 @@ export default function CandidateDirectory({
                 setLimit(18);
               }}
               className={cn(
-                "cursor-pointer rounded-sm px-2.5 py-1 text-[12px] font-semibold transition-colors",
-                scope === id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                "cursor-pointer rounded-full px-3 py-1 text-[12px] font-semibold transition-colors",
+                scope === id ? "bg-[#10e87a] text-[#031a0f] shadow-sm" : "text-slate-300 hover:text-white",
               )}
             >
               {label}

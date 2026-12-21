@@ -90,17 +90,17 @@ export default function CandidateBars({
   };
 
   return (
-    <section className="rounded-lg border border-border bg-card">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-5 py-4">
+    <section className="rounded-2xl border border-white/10 bg-[#07140e]/92 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-white/10 px-5 py-4">
         <div>
-          <p className="label-caps">
+          <p className="label-caps text-[#2ee88d]">
             {tier === "assembly"
               ? "Assembly Party Tickets & Vote Share"
               : hasCandidates
                 ? "Broadcast Vote Table"
                 : "Party Vote Share"}
           </p>
-          <h2 className="mt-0.5 text-[17px] font-bold tracking-tight text-foreground sm:text-[19px]">
+          <h2 className="mt-0.5 text-[17px] font-bold tracking-tight text-white sm:text-[19px]">
             {hasCandidates
               ? race.label
               : tier === "assembly"
@@ -110,12 +110,12 @@ export default function CandidateBars({
                   : "National vote share by party"}
           </h2>
         </div>
-        <span className="font-mono text-[11.5px] tabular-nums text-muted-foreground">
+        <span className="font-mono text-[11.5px] tabular-nums text-slate-400">
           {maxVotes > 0 ? `${fmt(tally.totalValid)} citizen-verified valid votes` : "0 verified votes · awaiting reports"}
         </span>
       </div>
 
-      <div className="hidden grid-cols-[minmax(180px,1.4fr)_minmax(180px,2fr)_110px_72px] items-center gap-4 border-b border-border bg-muted/40 px-5 py-2 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground sm:grid">
+      <div className="hidden grid-cols-[minmax(180px,1.4fr)_minmax(180px,2fr)_110px_72px] items-center gap-4 border-b border-white/10 bg-black/25 px-5 py-2 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400 sm:grid">
         <span>{tier === "assembly" ? "Party Assembly Slate" : "Candidate / Party"}</span>
         <span>Share of verified votes</span>
         <span className="text-right">Votes</span>

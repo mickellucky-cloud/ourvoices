@@ -21,7 +21,7 @@ export type MapMode = "leader" | "coverage" | "pulse";
 
 const BASE = "url(#stateFill)";
 const HOVER = "url(#stateHover)";
-const BORDER = "rgba(148,163,184,0.42)";
+const BORDER = "rgba(52,211,153,0.28)";
 
 export default function NigeriaMap({
   states,
@@ -31,6 +31,7 @@ export default function NigeriaMap({
   zone,
   pulse,
   tier,
+  hideLegend = false,
 }: {
   states: StateResult[];
   selected: string | null;
@@ -39,6 +40,7 @@ export default function NigeriaMap({
   zone: Zone | null;
   pulse?: Record<string, PulseStateSummary>;
   tier: TierId;
+  hideLegend?: boolean;
 }) {
   const [hover, setHover] = useState<string | null>(null);
   const [centers, setCenters] = useState<Record<string, { x: number; y: number }>>({});
@@ -119,7 +121,7 @@ export default function NigeriaMap({
 
   return (
     <div>
-      <div className="relative overflow-hidden rounded-[18px] border border-white/[0.06] bg-[radial-gradient(ellipse_at_50%_40%,rgba(28,44,68,0.38),rgba(9,12,18,0.75)_75%)]">
+      <div className="relative overflow-hidden rounded-xl border border-white/10 bg-[radial-gradient(ellipse_at_50%_40%,rgba(16,232,122,0.10),rgba(3,10,7,0.92)_76%)]">
         <svg
           ref={svgRef}
           viewBox={"-4 -4 " + (MAP_WIDTH + 8) + " " + (MAP_HEIGHT + 8)}
@@ -164,12 +166,12 @@ export default function NigeriaMap({
               </feMerge>
             </filter>
             <linearGradient id="stateFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#1e293b" />
-              <stop offset="1" stopColor="#151e2e" />
+              <stop offset="0" stopColor="#0f281f" />
+              <stop offset="1" stopColor="#091a14" />
             </linearGradient>
             <linearGradient id="stateHover" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#2c3e59" />
-              <stop offset="1" stopColor="#1f2d42" />
+              <stop offset="0" stopColor="#163b2d" />
+              <stop offset="1" stopColor="#0e291f" />
             </linearGradient>
             <pattern id="disputedHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
               <rect width="8" height="8" fill="#4c1d2c" />
@@ -224,8 +226,8 @@ export default function NigeriaMap({
                   fill = "url(#lead-" + r.pendingLeader + ")";
                   op = 0.95;
                 } else if (sel) {
-                  fill = "#263b57";
-                  op = 0.95;
+                  fill = "#153d2d";
+                  op = 0.96;
                 }
                 const dim = zone && st?.zone !== zone;
                 return (
@@ -263,7 +265,7 @@ export default function NigeriaMap({
                   key="sel"
                   d={sp.d}
                   fill="none"
-                  stroke="#ffffff"
+                  stroke="#10e87a"
                   strokeWidth={2.2}
                   vectorEffect="non-scaling-stroke"
                   filter="url(#glow)"
@@ -383,7 +385,7 @@ export default function NigeriaMap({
       </div>
 
       {/* Google/AP-style Map Legend */}
-      {mode !== "pulse" ? (
+      {!hideLegend && (mode !== "pulse" ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 text-[11.5px] text-slate-400">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
             <span className="inline-flex items-center gap-1.5">
@@ -408,7 +410,7 @@ export default function NigeriaMap({
               <span>Disputed</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-4 rounded-sm border border-slate-600/60 bg-[#1a2436]" />
+              <span className="h-2.5 w-4 rounded-sm border border-emerald-500/30 bg-[#0d241b]" />
               <span>No results yet</span>
             </span>
             {(tier === "governorship" || tier === "assembly") && (
@@ -429,7 +431,7 @@ export default function NigeriaMap({
           <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-3.5 rounded-sm bg-amber-400" />BVAS / Late materials alert</span>
           <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-3.5 rounded-sm bg-rose-500" />Incident flagged</span>
         </div>
-      )}
+      ))}
     </div>
   );
 }

@@ -31,11 +31,11 @@
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
 
-  /* Legacy alias tokens kept safe for /miniapp & map visuals */
-  --color-obsidian: #090d14;
-  --color-panel: #0f1724;
-  --color-brand: #10b981;
-  --color-neon: #22c55e;
+  /* Deep Emerald-Obsidian Election Intelligence Surface System */
+  --color-obsidian: #030a07;
+  --color-panel: #07140e;
+  --color-brand: #10e87a;
+  --color-neon: #10e87a;
 
   --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -47,28 +47,28 @@
   color-scheme: dark;
   --glide: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* 60% Crisp Dark Newsroom Slate Surfaces (single unified 4-tier ladder) */
-  --background: #090d14;
-  --foreground: #f1f5f9;
-  --card: #0f1622;
-  --card-foreground: #f1f5f9;
-  --popover: #131c2b;
-  --popover-foreground: #f1f5f9;
-  --muted: #162030;
+  /* Unified Dark Emerald-Obsidian Surfaces */
+  --background: #030a07;
+  --foreground: #f8fafc;
+  --card: #07140e;
+  --card-foreground: #f8fafc;
+  --popover: #0b1d15;
+  --popover-foreground: #f8fafc;
+  --muted: #0d2219;
   --muted-foreground: #94a3b8;
-  --accent: #1b273a;
-  --accent-foreground: #f8fafc;
-  --secondary: #182233;
+  --accent: #102a1f;
+  --accent-foreground: #ffffff;
+  --secondary: #0b1f17;
   --secondary-foreground: #e2e8f0;
-  --primary: #f1f5f9;
-  --primary-foreground: #090d14;
-  --border: rgba(148, 163, 184, 0.16);
-  --input: rgba(148, 163, 184, 0.2);
-  --ring: #38bdf8;
+  --primary: #f8fafc;
+  --primary-foreground: #030a07;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.14);
+  --ring: #10e87a;
 
-  /* 10% Unambiguous Semantic Status Tokens */
-  --verified: #10b981;
-  --verified-foreground: #041910;
+  /* Unambiguous Semantic Status Tokens */
+  --verified: #10e87a;
+  --verified-foreground: #031a0f;
   --warning: #f59e0b;
   --warning-foreground: #1b1202;
   --destructive: #e11d48;
@@ -77,10 +77,10 @@
   --info-foreground: #061b29;
 
   /* Shared helper vars */
-  --text-1: #f1f5f9;
+  --text-1: #f8fafc;
   --text-2: #94a3b8;
   --text-3: #64748b;
-  --hair: rgba(148, 163, 184, 0.16);
+  --hair: rgba(255, 255, 255, 0.1);
 }
 
 html,
@@ -95,24 +95,29 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Broadcast desk background: calm solid slate obsidian (zero neon blobs) */
+/* Deep emerald-obsidian atmospheric canvas */
 .newsroom-canvas {
   background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse 68% 48% at 74% 8%, rgba(16, 232, 122, 0.13), transparent 72%),
+    radial-gradient(ellipse 52% 40% at 18% 85%, rgba(16, 185, 129, 0.06), transparent 70%);
 }
 
-/* Neutral surface helpers kept compatible across map/drawer/ops components */
+/* Translucent obsidian surface helpers */
 .glass {
-  background: var(--card);
+  background: rgba(7, 20, 14, 0.88);
   border: 1px solid var(--border);
+  backdrop-filter: blur(16px);
 }
 .glass-strong {
-  background: var(--popover);
-  border: 1px solid var(--border);
+  background: rgba(11, 29, 21, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  backdrop-filter: blur(18px);
 }
 .card-inset {
-  background: var(--muted);
+  background: rgba(13, 34, 25, 0.82);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
 }
 .hairline { border: 1px solid var(--border); }
 .hairline-b { border-bottom: 1px solid var(--border); }
@@ -134,11 +139,10 @@ body {
 .glide { transition: all 180ms var(--glide); }
 .press:active { transform: scale(0.98); }
 
-/* Kept restrained for desk compatibility */
 .cta {
   background: var(--verified);
   color: var(--verified-foreground);
-  transition: background-color 150ms ease;
+  transition: background-color 150ms ease, filter 150ms ease;
 }
 .cta:hover { filter: brightness(1.06); }
 .cta:disabled { background: var(--muted); color: var(--text-3); }

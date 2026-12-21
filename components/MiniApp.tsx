@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import NextImage from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MotionConfig, motion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion, type PanInfo } from "motion/react";
+import heroBallotImg from "../public/images/miniapp/hero-ballot.jpg";
 import {
   Activity,
   AlertTriangle,
@@ -54,6 +56,7 @@ import { computeConsensus, type ConsensusStatus } from "@/lib/consensus";
 import { PARTIES, PARTY_BY_ID, STATES, TIERS, titleCase, type TierId } from "@/lib/data";
 import type { Race } from "@/lib/candidates";
 import { cn } from "@/lib/utils";
+import { filterPickerEntries, isReportStepAccessible } from "@/lib/miniapp-flow";
 import { Ec8aScannerCard, type OcrScanState } from "./Ec8aScannerCard";
 import { useLiveData } from "./LiveDataProvider";
 import { MiniAppOnboarding } from "./MiniAppOnboarding";
@@ -334,24 +337,40 @@ function PickerSheet({
     };
   }, [onClose]);
 
-  const list = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return s ? items.filter((i) => (i.label + " " + i.code + " " + (i.sub ?? "")).toLowerCase().includes(s)) : items;
-  }, [q, items]);
+  const list = useMemo(() => filterPickerEntries(items, q), [q, items]);
+
+  const handleSheetDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    if (info.offset.y > 105 || info.velocity.y > 520) {
+      onClose();
+    }
+  };
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
-      <div
-        className="flex max-h-[84dvh] w-full max-w-[540px] flex-col overflow-hidden rounded-t-xl border border-border bg-card text-card-foreground shadow-2xl sm:rounded-lg"
+      <motion.div
+        initial={{ y: 40, opacity: 0, scale: 0.985 }}
+        animate={{ y: 0, opacity: 1, scale: 1 }}
+        exit={{ y: 40, opacity: 0, scale: 0.985 }}
+        transition={{ type: "spring", damping: 30, stiffness: 340 }}
+        drag="y"
+        dragConstraints={{ top: 0, bottom: 0 }}
+        dragElastic={{ top: 0.04, bottom: 0.4 }}
+        onDragEnd={handleSheetDragEnd}
+        className="flex max-h-[84dvh] w-full max-w-[540px] flex-col overflow-hidden rounded-t-2xl border border-white/15 bg-[#07140e] text-card-foreground shadow-2xl sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="shrink-0 border-b border-border px-4 pb-3 pt-3.5">
+        <div className="shrink-0 border-b border-white/10 px-4 pb-3 pt-2.5">
+          <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20 sm:hidden" aria-hidden="true" />
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[16px] font-bold tracking-tight text-foreground">{title}</p>
@@ -383,7 +402,7 @@ function PickerSheet({
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 divide-y divide-border/70 overflow-y-auto overscroll-contain scroll-glass pb-[max(16px,env(safe-area-inset-bottom))]">
+        <div className="min-h-0 flex-1 divide-y divide-white/10 overflow-y-auto overscroll-contain scroll-glass pb-[max(16px,env(safe-area-inset-bottom))]">
           {list.length === 0 && (
             <p className="px-4 py-10 text-center text-[13px] text-muted-foreground">No matches for &ldquo;{q}&rdquo;</p>
           )}
@@ -398,24 +417,24 @@ function PickerSheet({
                   onClose();
                 }}
                 className={cn(
-                  "flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50",
-                  on && "bg-verified/10",
+                  "flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.05] active:scale-[0.995]",
+                  on && "bg-[#10e87a]/12",
                 )}
               >
                 <span className="min-w-0 flex-1">
-                  <span className={cn("block truncate text-[14px]", on ? "font-semibold text-foreground" : "text-foreground/90")}>
+                  <span className={cn("block truncate text-[14px]", on ? "font-semibold text-white" : "text-foreground/90")}>
                     {it.label}
                   </span>
                   {it.sub && <span className="block truncate font-mono text-[11px] tabular-nums text-muted-foreground">{it.sub}</span>}
                 </span>
                 {it.meta && <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-muted-foreground">{it.meta}</span>}
-                <span className="flex w-5 shrink-0 justify-end text-verified">{on ? <Check className="h-4 w-4" /> : null}</span>
+                <span className="flex w-5 shrink-0 justify-end text-[#10e87a]">{on ? <Check className="h-4 w-4" /> : null}</span>
               </button>
             );
           })}
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -426,6 +445,11 @@ export default function MiniApp() {
   const [tg, setTg] = useState<TgWebApp | null>(null);
   const [queuedNotice, setQueuedNotice] = useState(false);
   const [step, setStep] = useState<Step>(1);
+  const [stepDirection, setStepDirection] = useState<1 | -1>(1);
+  const goStep = useCallback((next: Step) => {
+    setStepDirection(next >= step ? 1 : -1);
+    setStep(next);
+  }, [step]);
   const [stateCode, setStateCode] = useState("");
   const [lgaCode, setLgaCode] = useState("");
   const [wardCode, setWardCode] = useState("");
@@ -485,6 +509,7 @@ export default function MiniApp() {
     }
     const qs = new URLSearchParams(window.location.search);
     const forceOnboard = qs.get("onboarding") === "1";
+    const autostart = qs.get("autostart") === "1";
     const sp =
       qs.get("pu") ??
       (w?.initDataUnsafe.start_param?.startsWith("pu_") ? w.initDataUnsafe.start_param.slice(3).replace(/-/g, "/") : null);
@@ -498,7 +523,7 @@ export default function MiniApp() {
     }
     try {
       const seen = localStorage.getItem(ONBOARD_KEY) === "1";
-      if (forceOnboard || (!seen && !sp)) {
+      if (forceOnboard || (!seen && !sp && !autostart)) {
         setShowOnboarding(true);
       }
     } catch {}
@@ -973,7 +998,7 @@ export default function MiniApp() {
   function corroborate(it: WitnessItem) {
     choose({ code: it.code, name: it.name, stateCode: it.stateCode, lga: it.lga, ward: it.ward, distanceKm: (it.distanceM ?? 0) / 1000 });
     setMode("report");
-    setStep(1);
+    goStep(1);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -1075,7 +1100,7 @@ export default function MiniApp() {
           youMatchConsensus: true,
         },
       });
-      setStep(4);
+      goStep(4);
       haptic("success");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
@@ -1094,7 +1119,7 @@ export default function MiniApp() {
     setError(null);
     setVotes({});
     setOcr(null);
-    setStep(1);
+    goStep(1);
   }
 
   const sc = stateCode ? stateCounts[stateCode] : undefined;
@@ -1365,15 +1390,18 @@ export default function MiniApp() {
         className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(16,232,122,0.12),transparent_48%),radial-gradient(ellipse_at_bottom_left,rgba(16,185,129,0.06),transparent_45%)]"
       />
 
-      {showOnboarding && (
-        <MiniAppOnboarding
-          onComplete={completeOnboarding}
-          onSignIn={handleOnboardingSignIn}
-          liveCount={liveCount}
-          totalPollingUnits={totals?.pollingUnits ?? 0}
-          userEmail={user?.email ?? null}
-        />
-      )}
+      <AnimatePresence>
+        {showOnboarding && (
+          <MiniAppOnboarding
+            key="miniapp-onboarding"
+            onComplete={completeOnboarding}
+            onSignIn={handleOnboardingSignIn}
+            liveCount={liveCount}
+            totalPollingUnits={totals?.pollingUnits ?? 0}
+            userEmail={user?.email ?? null}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Header bar matching reference */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#030a07]/85 backdrop-blur-xl">
@@ -1480,17 +1508,22 @@ export default function MiniApp() {
                 {STEP_NODES.map((node, idx) => {
                   const done = node.id < step;
                   const current = node.id === step;
-                  const clickable = node.id < step || (node.id === 2 && !!pu);
+                  const clickable = isReportStepAccessible(node.id, step, !!pu, !!result);
                   return (
                     <div key={node.id} className="relative flex flex-1 flex-col items-center">
                       {idx > 0 && (
                         <span
                           aria-hidden="true"
-                          className={cn(
-                            "absolute right-1/2 top-3.5 h-[2px] w-full -translate-y-1/2",
-                            node.id <= step ? "bg-[#10e87a]" : "bg-white/15",
-                          )}
-                        />
+                          className="absolute right-1/2 top-3.5 h-[2px] w-full -translate-y-1/2 overflow-hidden bg-white/15"
+                        >
+                          <motion.span
+                            initial={false}
+                            animate={{ scaleX: node.id <= step ? 1 : 0 }}
+                            transition={{ type: "spring", damping: 28, stiffness: 320 }}
+                            style={{ transformOrigin: "left center" }}
+                            className="block h-full w-full bg-[#10e87a]"
+                          />
+                        </span>
                       )}
                       <button
                         type="button"
@@ -1498,22 +1531,33 @@ export default function MiniApp() {
                         onClick={() => {
                           if (!clickable) return;
                           tap();
-                          setStep(node.id);
+                          goStep(node.id);
                         }}
                         className={cn(
-                          "relative z-10 flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold transition-all",
+                          "relative z-10 flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold transition-colors active:scale-95",
                           current
-                            ? "bg-[#10e87a] text-[#031a0f] shadow-[0_0_16px_rgba(16,232,122,0.6)]"
+                            ? "text-[#031a0f]"
                             : done
                               ? "cursor-pointer border border-[#10e87a] bg-[#0a2b1c] text-[#2ee88d]"
-                              : "border border-white/25 bg-[#05100c] text-slate-300",
+                              : clickable
+                                ? "cursor-pointer border border-white/35 bg-[#05100c] text-slate-200 hover:border-[#10e87a]/60"
+                                : "border border-white/25 bg-[#05100c] text-slate-400",
                         )}
                       >
-                        {done ? <Check className="h-3.5 w-3.5 stroke-[2.5]" /> : node.id}
+                        {current && (
+                          <motion.span
+                            layoutId="miniapp-step-ring"
+                            transition={{ type: "spring", damping: 26, stiffness: 340 }}
+                            className="absolute inset-0 rounded-full bg-[#10e87a] shadow-[0_0_16px_rgba(16,232,122,0.65)]"
+                          />
+                        )}
+                        <span className="relative z-10 flex items-center justify-center">
+                          {done ? <Check className="h-3.5 w-3.5 stroke-[2.5]" /> : node.id}
+                        </span>
                       </button>
                       <span
                         className={cn(
-                          "mt-1 text-[10.5px] font-medium whitespace-nowrap",
+                          "mt-1 text-[10.5px] font-medium whitespace-nowrap transition-colors",
                           current ? "font-semibold text-white" : done ? "text-[#2ee88d]" : "text-slate-400",
                         )}
                       >
@@ -1554,8 +1598,16 @@ export default function MiniApp() {
           </div>
         )}
 
+        <AnimatePresence mode="wait" initial={false}>
         {mode === "report" && step === 1 && (
-          <section className="space-y-4">
+          <motion.section
+            key="miniapp-step-1"
+            initial={{ opacity: 0, x: stepDirection * 18 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: stepDirection * -18 }}
+            transition={{ type: "spring", damping: 30, stiffness: 320 }}
+            className="space-y-4"
+          >
             {/* Split Hero Banner matching Attachment 1 */}
             <div className="relative">
               <p className="mb-1.5 text-[11.5px] font-semibold text-[#10e87a]">
@@ -1573,12 +1625,17 @@ export default function MiniApp() {
                   </p>
                 </div>
 
-                <div className="relative h-[148px] w-full overflow-hidden rounded-xl sm:h-[176px]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/images/miniapp/hero-ballot.jpg"
+                <div className="relative h-[148px] w-full overflow-hidden rounded-xl border border-white/10 bg-[#05120c] sm:h-[176px]">
+                  <NextImage
+                    src={heroBallotImg}
                     alt="Official translucent ballot box with Nigerian flag and map outline"
-                    className="h-full w-full object-cover object-center"
+                    fill
+                    priority
+                    quality={95}
+                    placeholder="blur"
+                    referrerPolicy="no-referrer"
+                    sizes="(max-width: 640px) 44vw, 240px"
+                    className="object-cover object-center"
                   />
                   <div
                     aria-hidden="true"
@@ -1816,11 +1873,18 @@ export default function MiniApp() {
                 )}
               </div>
             )}
-          </section>
+          </motion.section>
         )}
 
         {mode === "pulse" && (
-          <section className="space-y-4">
+          <motion.section
+            key="miniapp-mode-pulse"
+            initial={{ opacity: 0, x: 18 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -18 }}
+            transition={{ type: "spring", damping: 30, stiffness: 320 }}
+            className="space-y-4"
+          >
             <div>
               <h1 className="text-[22px] font-bold tracking-tight text-foreground sm:text-[26px]">Election-Day Pulse</h1>
               <p className="mt-1 text-[12.5px] text-muted-foreground">8:00 AM – 2:30 PM WAT · live field conditions before counting</p>
@@ -1932,17 +1996,24 @@ export default function MiniApp() {
                 onClick={() => {
                   tap();
                   setMode("report");
-                  setStep(1);
+                  goStep(1);
                 }}
               >
                 Counting finished? Switch to Report EC8A →
               </Button>
             )}
-          </section>
+          </motion.section>
         )}
 
         {mode === "report" && step === 2 && (
-          <section className="space-y-4">
+          <motion.section
+            key="miniapp-step-2"
+            initial={{ opacity: 0, x: stepDirection * 18 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: stepDirection * -18 }}
+            transition={{ type: "spring", damping: 30, stiffness: 320 }}
+            className="space-y-4"
+          >
             <div>
               <h1 className="text-[22px] font-bold tracking-tight text-foreground sm:text-[26px]">Enter EC8A tallies</h1>
               <p className="mt-1 truncate text-[12.5px] text-muted-foreground">Figures announced at {pu?.name ?? "your polling unit"}</p>
@@ -2108,11 +2179,18 @@ export default function MiniApp() {
                 )}
               </>
             )}
-          </section>
+          </motion.section>
         )}
 
         {mode === "report" && step === 3 && (
-          <section className="space-y-4">
+          <motion.section
+            key="miniapp-step-3"
+            initial={{ opacity: 0, x: stepDirection * 18 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: stepDirection * -18 }}
+            transition={{ type: "spring", damping: 30, stiffness: 320 }}
+            className="space-y-4"
+          >
             <div>
               <h1 className="text-[22px] font-bold tracking-tight text-foreground sm:text-[26px]">Attach evidence</h1>
               <p className="mt-1 text-[12.5px] text-muted-foreground">Proof makes your report count toward polling-unit consensus.</p>
@@ -2248,8 +2326,15 @@ export default function MiniApp() {
                 </span>
               </button>
 
+              <AnimatePresence initial={false}>
               {surveyOn && (
-                <div className="mt-4 space-y-4 border-t border-border pt-4">
+                <motion.div
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  className="mt-4 space-y-4 border-t border-border pt-4"
+                >
                   <div>
                     <p className="mb-2 text-[12px] font-medium text-muted-foreground">Who did you vote for?</p>
                     <div className="flex flex-wrap gap-1.5">
@@ -2325,14 +2410,22 @@ export default function MiniApp() {
                       })}
                     </div>
                   </div>
-                </div>
+                </motion.div>
               )}
+              </AnimatePresence>
             </div>
-          </section>
+          </motion.section>
         )}
 
         {mode === "report" && step === 4 && result && (
-          <section className="space-y-4">
+          <motion.section
+            key="miniapp-step-4"
+            initial={{ opacity: 0, x: stepDirection * 18, scale: 0.99 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={{ opacity: 0, x: stepDirection * -18 }}
+            transition={{ type: "spring", damping: 30, stiffness: 320 }}
+            className="space-y-4"
+          >
             <div className="overflow-hidden rounded-lg border border-border bg-card">
               <div className="h-[3px] w-full" style={{ backgroundColor: STATUS_META[result.consensus.status].hex }} />
               <div className="px-5 pb-4 pt-5 text-center">
@@ -2439,8 +2532,9 @@ export default function MiniApp() {
                 Report another race
               </Button>
             </div>
-          </section>
+          </motion.section>
         )}
+        </AnimatePresence>
 
         {error && (
           <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-[12.5px] text-rose-200">
@@ -2476,7 +2570,7 @@ export default function MiniApp() {
                   aria-label="Back"
                   onClick={() => {
                     tap();
-                    setStep((step - 1) as Step);
+                    goStep((step - 1) as Step);
                   }}
                   className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-white transition-colors hover:bg-white/[0.1] active:scale-95"
                 >
@@ -2489,7 +2583,7 @@ export default function MiniApp() {
                   disabled={!pu}
                   onClick={() => {
                     tap();
-                    setStep(2);
+                    goStep(2);
                   }}
                   className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#0fd876] via-[#10e87a] to-[#08cb6c] px-6 text-[15px] font-bold text-[#031a0f] shadow-[0_8px_28px_-8px_rgba(16,232,122,0.55)] transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-white/10 disabled:bg-none disabled:text-slate-400 disabled:shadow-none"
                 >
@@ -2503,7 +2597,7 @@ export default function MiniApp() {
                   disabled={nums.errs.length > 0}
                   onClick={() => {
                     tap();
-                    setStep(3);
+                    goStep(3);
                   }}
                   className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#0fd876] via-[#10e87a] to-[#08cb6c] px-6 text-[15px] font-bold text-[#031a0f] shadow-[0_8px_28px_-8px_rgba(16,232,122,0.55)] transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-white/10 disabled:bg-none disabled:text-slate-400 disabled:shadow-none"
                 >
@@ -2537,21 +2631,23 @@ export default function MiniApp() {
         </div>
       )}
 
-      {sheetCfg && (
-        <PickerSheet
-          key={sheet}
-          title={sheetCfg.title}
-          subtitle={sheetCfg.subtitle}
-          items={sheetCfg.items}
-          value={sheetCfg.value}
-          placeholder={sheetCfg.placeholder}
-          onPick={(c) => {
-            haptic("select");
-            sheetCfg.onPick(c);
-          }}
-          onClose={() => setSheet(null)}
-        />
-      )}
+      <AnimatePresence>
+        {sheetCfg && (
+          <PickerSheet
+            key={sheet}
+            title={sheetCfg.title}
+            subtitle={sheetCfg.subtitle}
+            items={sheetCfg.items}
+            value={sheetCfg.value}
+            placeholder={sheetCfg.placeholder}
+            onPick={(c) => {
+              haptic("select");
+              sheetCfg.onPick(c);
+            }}
+            onClose={() => setSheet(null)}
+          />
+        )}
+      </AnimatePresence>
     </div>
     </MotionConfig>
   );

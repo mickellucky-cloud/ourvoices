@@ -2,7 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { FilePlus2, FlaskConical, X } from "lucide-react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import {
+  ChevronRight,
+  Compass,
+  FilePlus2,
+  FlaskConical,
+  MapPin,
+  Search,
+  X,
+} from "lucide-react";
 import { PARTIES, STATE_BY_CODE, STATES, TIERS, ZONES, titleCase, type TierId, type Zone } from "@/lib/data";
 import { aggregatePulse, aggregateResults, type StoredSubmission } from "@/lib/aggregate";
 import { computeConsensus, type ConsensusStatus } from "@/lib/consensus";
@@ -10,27 +19,30 @@ import { computeSpread, governorshipThreshold } from "@/lib/spread";
 import type { LgaSummary } from "@/lib/store";
 import { useLiveData } from "./LiveDataProvider";
 import { NewsroomHeader } from "./NewsroomHeader";
-import { t } from "@/lib/i18n";
 import NigeriaMap, { ZoneGrid, type MapMode } from "./NigeriaMap";
-import HeroScoreboard from "./HeroScoreboard";
 import CandidateBars from "./CandidateBars";
 import CandidateDirectory from "./CandidateDirectory";
 import CandidateProfileModal, { type CandidateModalPayload } from "./CandidateProfileModal";
-import EvidenceFeed from "./EvidenceFeed";
 import ExitSurveyPanel from "./ExitSurveyPanel";
 import PulseTimeline from "./PulseTimeline";
 import PUDrawer from "./PUDrawer";
 import SpreadTracker from "./SpreadTracker";
-import { PulseStrip, WitnessQueue } from "./LiveOps";
-import { PartyBadge, PartyLogo, StatusChip, fmt } from "./ui";
+import { PulseStrip } from "./LiveOps";
+import {
+  CompactEvidenceStreamCard,
+  CorroborationQueueCard,
+  ExitSentimentCard,
+  FieldSignalsCard,
+  PortalHero,
+  PortalResultsCard,
+  ReportingProgressCard,
+} from "./PortalOverviewCards";
+import { Emblem, PartyBadge, PartyLogo, StatusChip, fmt } from "./ui";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { cn } from "@/lib/utils";
 
-function daysUntil(iso: string, now: number): number {
-  const ms = Math.max(0, new Date(iso + "T08:00:00+01:00").getTime() - now);
-  return Math.floor(ms / 86_400_000);
-}
+type LocationScope = "state" | "zone" | "lga" | "ward" | "pu";
 
 interface WardRow {
   code: string;
@@ -54,28 +66,29 @@ function StateDrilldown({
   tier,
   lgas,
   submissions,
+  q,
+  lga,
+  ward,
+  onSelectLga,
+  onSelectWard,
   onPU,
+  onClearState,
 }: {
   stateCode: string;
   stateName: string;
   tier: TierId;
   lgas: LgaSummary[];
   submissions: StoredSubmission[];
+  q: string;
+  lga: string | null;
+  ward: string | null;
+  onSelectLga: (code: string | null) => void;
+  onSelectWard: (code: string | null) => void;
   onPU: (code: string) => void;
+  onClearState: () => void;
 }) {
-  const [lga, setLga] = useState<string | null>(null);
-  const [ward, setWard] = useState<string | null>(null);
   const [rawWards, setRawWards] = useState<{ code: string; name: string; pollingUnits: number }[] | null>(null);
   const [rawPus, setRawPus] = useState<{ code: string; name: string }[] | null>(null);
-  const [q, setQ] = useState("");
-
-  useEffect(() => {
-    setLga(null);
-    setWard(null);
-    setRawWards(null);
-    setRawPus(null);
-    setQ("");
-  }, [stateCode, tier]);
 
   useEffect(() => {
     if (!lga) return;
@@ -154,95 +167,99 @@ function StateDrilldown({
   const wardName = wards?.find((x) => x.code === ward)?.name;
 
   return (
-    <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">
+    <div className="space-y-2.5 rounded-xl border border-white/10 bg-[#04100b]/85 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-slate-400">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onClearState}
+            className="cursor-pointer font-medium text-[#2ee88d] hover:underline"
+          >
+            All Nigeria
+          </button>
+          <span>/</span>
+          <button
+            type="button"
+            onClick={() => {
+              onSelectLga(null);
+              onSelectWard(null);
+            }}
+            className={cn("cursor-pointer", !lga ? "font-semibold text-white" : "hover:text-white")}
+          >
+            {stateName} ({lgas.length} LGAs)
+          </button>
+          {lga && (
+            <>
+              <span>/</span>
+              <button
+                type="button"
+                onClick={() => onSelectWard(null)}
+                className={cn("cursor-pointer", !ward ? "font-semibold text-white" : "hover:text-white")}
+              >
+                {titleCase(lgaName ?? lga)}
+              </button>
+            </>
+          )}
+          {ward && (
+            <>
+              <span>/</span>
+              <span className="font-semibold text-white">{titleCase(wardName ?? ward)}</span>
+            </>
+          )}
+        </div>
         <button
           type="button"
-          onClick={() => {
-            setLga(null);
-            setWard(null);
-            setQ("");
-          }}
-          className={cn("cursor-pointer", !lga ? "font-semibold text-foreground" : "hover:text-foreground")}
+          onClick={onClearState}
+          className="cursor-pointer text-[11px] font-medium text-slate-400 hover:text-white"
         >
-          {stateName} ({lgas.length} LGAs)
+          Back to map ×
         </button>
-        {lga && (
-          <>
-            <span>/</span>
-            <button
-              type="button"
-              onClick={() => {
-                setWard(null);
-                setQ("");
-              }}
-              className={cn("cursor-pointer", !ward ? "font-semibold text-foreground" : "hover:text-foreground")}
-            >
-              {titleCase(lgaName ?? lga)}
-            </button>
-          </>
-        )}
-        {ward && (
-          <>
-            <span>/</span>
-            <span className="font-semibold text-foreground">{titleCase(wardName ?? ward)}</span>
-          </>
-        )}
       </div>
 
-      <Input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder={lga ? (ward ? "Filter polling units..." : "Filter wards...") : "Filter LGAs..."}
-        className="h-8 text-[12px]"
-      />
-
-      <div className="max-h-[360px] divide-y divide-border/70 overflow-y-auto pr-1 scroll-glass">
+      <div className="max-h-[260px] divide-y divide-white/10 overflow-y-auto pr-1 scroll-glass">
         {!lga &&
           filt(lgas).map((l) => (
             <button
               key={l.code}
               type="button"
-              onClick={() => {
-                setLga(l.code);
-                setQ("");
-              }}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 px-2 py-2.5 text-left transition-colors hover:bg-muted/50"
+              onClick={() => onSelectLga(l.code)}
+              className="flex w-full cursor-pointer items-center justify-between gap-2 px-2 py-2 text-left transition-colors hover:bg-white/[0.05]"
             >
               <span className="min-w-0">
-                <span className="block truncate text-[13px] font-medium text-foreground">{titleCase(l.name)}</span>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="block truncate text-[13px] font-medium text-white">{titleCase(l.name)}</span>
+                <span className="text-[11px] text-slate-400">
                   {l.wards} wards · {fmt(l.pus)} PUs
                 </span>
               </span>
-              <span className="flex shrink-0 items-center gap-2 font-mono text-[11px] tabular-nums text-muted-foreground">
+              <span className="flex shrink-0 items-center gap-2 font-mono text-[11px] tabular-nums text-slate-300">
                 {l.leader && <PartyBadge id={l.leader} small />}
-                {l.reported > 0 ? l.reported + "/" + l.pus : "0"}
+                <span>{l.reported > 0 ? l.reported + "/" + l.pus : "0"}</span>
+                <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
               </span>
             </button>
           ))}
 
         {lga && !ward && (
           <>
-            {!wards && <div className="h-14 animate-pulse rounded-md bg-muted" />}
+            {!wards && <div className="h-14 animate-pulse rounded-md bg-white/5" />}
             {wards &&
               filt(wards).map((w) => (
                 <button
                   key={w.code}
                   type="button"
-                  onClick={() => {
-                    setWard(w.code);
-                    setQ("");
-                  }}
-                  className="flex w-full cursor-pointer items-center justify-between gap-2 px-2 py-2.5 text-left transition-colors hover:bg-muted/50"
+                  onClick={() => onSelectWard(w.code)}
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 px-2 py-2 text-left transition-colors hover:bg-white/[0.05]"
                 >
                   <span className="min-w-0">
-                    <span className="block truncate text-[13px] font-medium text-foreground">{titleCase(w.name)}</span>
-                    <span className="font-mono text-[10.5px] text-muted-foreground">
+                    <span className="block truncate text-[13px] font-medium text-white">{titleCase(w.name)}</span>
+                    <span className="font-mono text-[10.5px] text-slate-400">
                       RA {w.code} · {w.pus} PUs
                     </span>
                   </span>
-                  <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{w.reported || "0"}</span>
+                  <span className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums text-slate-300">
+                    <span>{w.reported || "0"}</span>
+                    <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
+                  </span>
                 </button>
               ))}
           </>
@@ -250,18 +267,18 @@ function StateDrilldown({
 
         {lga && ward && (
           <>
-            {!pus && <div className="h-14 animate-pulse rounded-md bg-muted" />}
+            {!pus && <div className="h-14 animate-pulse rounded-md bg-white/5" />}
             {pus &&
               filt(pus).map((p) => (
                 <button
                   key={p.code}
                   type="button"
                   onClick={() => onPU(p.code)}
-                  className="flex w-full cursor-pointer items-center justify-between gap-2 px-2 py-2.5 text-left transition-colors hover:bg-muted/50"
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 px-2 py-2 text-left transition-colors hover:bg-white/[0.05]"
                 >
                   <span className="min-w-0">
-                    <span className="block truncate text-[12.5px] font-medium text-foreground">{p.name}</span>
-                    <span className="font-mono text-[10.5px] text-muted-foreground">
+                    <span className="block truncate text-[12.5px] font-medium text-white">{p.name}</span>
+                    <span className="font-mono text-[10.5px] text-slate-400">
                       {p.code} · {p.submissions} report{p.submissions === 1 ? "" : "s"}
                     </span>
                   </span>
@@ -278,28 +295,35 @@ function StateDrilldown({
   );
 }
 
+const MAP_LEGEND_ITEMS = [
+  { label: "Citizen-Verified", dot: "bg-[#10e87a]" },
+  { label: "Leading", dot: "bg-[#38bdf8]" },
+  { label: "Disputed", dot: "bg-[#f59e0b]" },
+  { label: "No Results", dot: "bg-[#475569]" },
+] as const;
+
 export default function Portal() {
-  const { submissions, pulses, lang, demoMode, setDemoMode, liveCount } = useLiveData();
-  const labels = t(lang);
+  const { submissions, pulses, demoMode, setDemoMode, liveCount } = useLiveData();
   const [tier, setTier] = useState<TierId>("presidential");
   const [stateCode, setStateCode] = useState<string | null>(null);
+  const [selectedLga, setSelectedLga] = useState<string | null>(null);
+  const [selectedWard, setSelectedWard] = useState<string | null>(null);
   const [constituency, setConstituency] = useState<string | null>(null);
   const [mode, setMode] = useState<MapMode>("leader");
+  const [locationScope, setLocationScope] = useState<LocationScope>("state");
+  const [stateSearch, setStateSearch] = useState("");
   const [zone, setZone] = useState<Zone | null>(null);
   const [puInspect, setPuInspect] = useState<{ code: string; tier: TierId } | null>(null);
   const [selectedCandidate, setSelectedCandidate] = useState<CandidateModalPayload | null>(null);
-  const [now, setNow] = useState<number | null>(null);
   const [showParties, setShowParties] = useState(false);
   const [dismissedEmptyBanner, setDismissedEmptyBanner] = useState(false);
+  const [showTimelineDetail, setShowTimelineDetail] = useState(false);
+  const [showSentimentDetail, setShowSentimentDetail] = useState(false);
   const [rawStateLgas, setRawStateLgas] = useState<{ code: string; name: string; wards: number; pollingUnits: number }[]>([]);
 
   useEffect(() => {
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(id);
-  }, []);
-
-  useEffect(() => {
+    setSelectedLga(null);
+    setSelectedWard(null);
     if (!stateCode) {
       setRawStateLgas([]);
       return;
@@ -379,384 +403,472 @@ export default function Portal() {
   }, [submissions, tier, stateCode, constituency, rawStateLgas]);
 
   const pulse = useMemo(() => aggregatePulse(pulses, stateCode), [pulses, stateCode]);
-
-  const currentTierMeta = TIERS.find((x) => x.id === tier) ?? TIERS[0];
   const scopeTally = data.selectedState ? data.selectedState.tally : data.national;
-  const visibleStates = data.states.filter((s) => !zone || s.zone === zone);
+
+  const matchingStates = useMemo(() => {
+    const q = stateSearch.trim().toLowerCase();
+    if (!q) return [];
+    return data.states.filter(
+      (st) => st.name.toLowerCase().includes(q) || st.code.toLowerCase() === q || st.zone.toLowerCase().includes(q),
+    );
+  }, [data.states, stateSearch]);
+
+  const handleSelectState = (code: string | null) => {
+    setStateCode(code);
+    setConstituency(null);
+    if (code) setLocationScope("lga");
+    else setLocationScope("state");
+  };
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      {/* SINGLE COMPACT STICKY NEWSROOM TOP BAR (replaces 4 stacked strips) */}
-      <NewsroomHeader active="home" onInspectPU={(code) => setPuInspect({ code, tier })} />
-
-      <main className="mx-auto max-w-[1440px] space-y-6 px-3.5 py-4 sm:px-6 sm:py-6">
-        {/* Inline underline election tier bar — zero extra sticky chrome */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border">
-          <div role="tablist" aria-label="Election tiers" className="-mb-px flex items-center gap-1 overflow-x-auto no-scrollbar sm:gap-2">
-            {TIERS.map((item) => {
-              const active = tier === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setTier(item.id);
-                    setConstituency(null);
-                  }}
-                  className={cn(
-                    "shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-2.5 pb-2.5 pt-1 text-[13px] font-semibold transition-colors sm:px-3",
-                    active
-                      ? "border-info text-foreground"
-                      : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
-                  )}
-                >
-                  {item.id === "reps" ? "House of Reps" : item.id === "assembly" ? "State Assembly" : item.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="hidden items-center gap-3 pb-2 text-[11.5px] text-muted-foreground md:flex">
-            {currentTierMeta.electionDate ? (
-              <span className="font-mono tabular-nums">
-                {currentTierMeta.electionDate}
-                {now !== null && (
-                  <>
-                    {" · "}
-                    <span className="font-semibold text-foreground">{daysUntil(currentTierMeta.electionDate, now)}d</span>
-                  </>
-                )}
-              </span>
-            ) : (
-              <span>{currentTierMeta.conductedBy}</span>
-            )}
-            {!demoMode && scopeTally.reported === 0 && (
-              <>
-                <span className="text-border">·</span>
-                <button
-                  type="button"
-                  onClick={() => setDemoMode(true)}
-                  className="cursor-pointer font-medium text-info underline-offset-4 hover:underline"
-                >
-                  Preview Demo Data
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* 0. EMPTY-STATE LIVE ZEROES BANNER */}
-        {!demoMode && liveCount === 0 && !dismissedEmptyBanner && (
-          <div
-            role="region"
-            aria-label="Live database status and demo preview"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-info/35 bg-info/[0.08] px-4 py-3 text-[12.5px] text-sky-100"
-          >
-            <div className="flex min-w-0 flex-1 items-start gap-3">
-              <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-info" />
-              <div className="min-w-0">
-                <p className="font-semibold text-foreground">
-                  Live 2027 Election-Day counts are at 0 pending polling-unit submissions
-                </p>
-                <p className="mt-0.5 text-[12px] text-muted-foreground">
-                  Preview synthetic 37-state reports locally across all INEC tiers, or submit the first verified Form EC8A report.
-                </p>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => setDemoMode(true)}
-                className="bg-info text-info-foreground hover:bg-info/90"
-              >
-                <FlaskConical className="h-3.5 w-3.5" />
-                Preview Demo Data
-              </Button>
-              <Button type="button" variant="outline" size="sm" asChild>
-                <Link href="/miniapp">
-                  <FilePlus2 className="h-3.5 w-3.5 text-verified" />
-                  Submit PU Report
-                </Link>
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => setDismissedEmptyBanner(true)}
-                aria-label="Dismiss demo preview notice"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {/* 1. HERO SCOREBOARD (immediately above the fold) */}
-        <HeroScoreboard
-          data={data}
-          tier={tier}
-          stateCode={stateCode}
-          onClearState={() => {
-            setStateCode(null);
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen overflow-x-clip bg-[#030a07] text-slate-50">
+        <NewsroomHeader
+          active="home"
+          activeTier={tier}
+          onSelectTier={(nextTier) => {
+            setTier(nextTier);
             setConstituency(null);
           }}
-          onSelectCandidate={setSelectedCandidate}
+          onInspectPU={(code) => setPuInspect({ code, tier })}
         />
 
-        {/* 2. MAP + STATE RESULTS ROW */}
-        <section className="grid gap-5 lg:grid-cols-[1.35fr_0.85fr] lg:items-start">
-          <div className="rounded-lg border border-border bg-card p-4 sm:p-5">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-              <div>
-                <h2 className="text-[16px] font-bold tracking-tight text-foreground">
-                  {mode === "pulse" ? "Election-Day Pulse map" : labels.resultsByState}
-                </h2>
-                <p className="text-[12px] text-muted-foreground">
-                  {zone ? "Filtered to " + zone + " · " : ""}
-                  Select any state to inspect LGAs, wards and polling units
-                </p>
-              </div>
-              <div className="inline-flex rounded-md border border-border bg-muted p-0.5 text-[11.5px] font-medium">
-                <button
-                  type="button"
-                  onClick={() => setMode("leader")}
-                  className={cn(
-                    "cursor-pointer rounded-sm px-2.5 py-1 transition-colors",
-                    mode !== "pulse" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  Party
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode("pulse")}
-                  className={cn(
-                    "cursor-pointer rounded-sm px-2.5 py-1 transition-colors",
-                    mode === "pulse" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  Pulse
-                </button>
-              </div>
-            </div>
-
-            <NigeriaMap
-              states={data.states}
-              selected={stateCode}
-              onSelect={(c) => {
-                setStateCode((prev) => (prev === c ? null : c));
-                setConstituency(null);
-              }}
-              mode={mode}
-              zone={zone}
-              pulse={pulse?.byState}
-              tier={tier}
-            />
-          </div>
-
-          <div className="rounded-lg border border-border bg-card p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
-              <h2 className="text-[16px] font-bold tracking-tight text-foreground">{labels.stateResults}</h2>
-              <select
-                value={stateCode ?? ""}
-                onChange={(e) => {
-                  setStateCode(e.target.value || null);
-                  setConstituency(null);
-                }}
-                aria-label="Select state"
-                className="h-8 rounded-md border border-input bg-background px-2.5 text-[12px] font-medium text-foreground outline-none focus:border-info"
-              >
-                <option value="">All states (37)</option>
-                {STATES.map((s) => (
-                  <option key={s.code} value={s.code}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {data.selectedState && (tier === "senate" || tier === "reps" || tier === "assembly") && data.race.constituencies.length > 0 && (
-              <div className="mt-3">
-                <label className="label-caps mb-1 block">
-                  {tier === "senate" ? "Senatorial district" : tier === "assembly" ? "Assembly area / LGA" : "Federal constituency"}
-                </label>
-                <select
-                  value={constituency ?? ""}
-                  onChange={(e) => setConstituency(e.target.value || null)}
-                  className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-[12.5px] text-foreground outline-none focus:border-info"
-                >
-                  <option value="">All {tier === "assembly" ? "LGAs" : "districts"} in {data.selectedState.name}</option>
-                  {data.race.constituencies.map((c) => (
-                    <option key={c} value={c}>
-                      {titleCase(c)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {!data.selectedState && (
-              <div className="no-scrollbar mt-3 flex items-center gap-1 overflow-x-auto pb-0.5">
-                <button
-                  type="button"
-                  onClick={() => setZone(null)}
-                  className={cn(
-                    "shrink-0 cursor-pointer rounded-sm border px-2 py-1 text-[11px] font-medium transition-colors",
-                    !zone
-                      ? "border-info/50 bg-info/15 text-foreground"
-                      : "border-border bg-background/50 text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  All (37)
-                </button>
-                {ZONES.map((z) => (
+        <main className="mx-auto max-w-[1440px] space-y-5 px-3.5 pb-10 pt-4 sm:px-6 sm:pt-5">
+          {/* Mobile Horizontal Tier Bar (desktop tier selector lives cleanly in Header) */}
+          <div className="-mx-3.5 border-b border-white/10 px-3.5 pb-2.5 lg:hidden">
+            <div role="tablist" aria-label="Election tiers" className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+              {TIERS.map((item) => {
+                const active = tier === item.id;
+                return (
                   <button
-                    key={z}
+                    key={item.id}
                     type="button"
-                    onClick={() => setZone((prev) => (prev === z ? null : z))}
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setTier(item.id);
+                      setConstituency(null);
+                    }}
                     className={cn(
-                      "shrink-0 cursor-pointer rounded-sm border px-2 py-1 text-[11px] font-medium transition-colors",
-                      zone === z
-                        ? "border-info/50 bg-info/15 text-foreground"
-                        : "border-border bg-background/50 text-muted-foreground hover:text-foreground",
+                      "shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors",
+                      active
+                        ? "border-[#10e87a]/60 bg-[#10e87a]/15 text-[#2ee88d]"
+                        : "border-white/10 bg-[#07140e] text-slate-300 hover:text-white",
                     )}
                   >
-                    {z.replace("North ", "N. ").replace("South ", "S. ")}
+                    {item.id === "reps" ? "House of Reps" : item.id === "assembly" ? "State Assembly" : item.label}
                   </button>
-                ))}
-              </div>
-            )}
+                );
+              })}
+            </div>
+          </div>
 
-            <div className="mt-3">
-              {data.selectedState ? (
-                <StateDrilldown
-                  stateCode={data.selectedState.code}
-                  stateName={data.selectedState.name}
-                  tier={tier}
-                  lgas={data.selectedState.lgas}
-                  submissions={submissions}
-                  onPU={(code) => setPuInspect({ code, tier })}
-                />
-              ) : (
-                <div className="max-h-[400px] divide-y divide-border/70 overflow-y-auto pr-1 scroll-glass">
-                  {visibleStates.map((st) => {
-                    const statusLabel =
-                      tier === "assembly"
-                        ? st.code === "FC"
-                          ? "No Assembly"
-                          : null
-                        : tier === "governorship" && st.govOffCycle
-                          ? st.code === "FC"
-                            ? "FCT"
-                            : "Off-cycle"
-                          : null;
+          {/* Slim Empty-State Live Zeroes + Demo Preview Trigger */}
+          {!demoMode && liveCount === 0 && !dismissedEmptyBanner && (
+            <div
+              role="region"
+              aria-label="Live database status and demo preview"
+              className="flex flex-col gap-2.5 rounded-xl border border-sky-400/25 bg-[#071915]/90 px-4 py-2.5 text-[12.5px] text-slate-200 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
+                <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-sky-400 sm:mt-0" />
+                <p className="min-w-0 leading-snug sm:truncate">
+                  <span className="font-semibold text-white">Live database has 0 verified reports.</span>{" "}
+                  <span className="hidden text-slate-400 sm:inline">Preview 37-state synthetic sample data locally or submit a Form EC8A report.</span>
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="xs"
+                    onClick={() => setDemoMode(true)}
+                    className="bg-sky-400 text-[#03131d] font-semibold hover:bg-sky-300"
+                  >
+                    <FlaskConical className="h-3.5 w-3.5" />
+                    Preview Demo Data
+                  </Button>
+                  <Button type="button" variant="outline" size="xs" asChild className="border-white/15 bg-white/[0.03] text-white">
+                    <Link href="/miniapp">
+                      <FilePlus2 className="h-3.5 w-3.5 text-[#10e87a]" />
+                      Submit EC8A
+                    </Link>
+                  </Button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDismissedEmptyBanner(true)}
+                  aria-label="Dismiss demo preview notice"
+                  className="cursor-pointer rounded-md p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* HERO SECTION */}
+          <PortalHero
+            totals={data.directory.totals}
+            selectedState={stateCode}
+            onSelectState={(code) => handleSelectState(stateCode === code ? null : code)}
+            demoMode={demoMode}
+          />
+
+          {/* BENTO ROW 1: Results Overview (Left) + Reporting Progress Ring (Right) */}
+          <div className="grid gap-5 lg:grid-cols-[1.28fr_0.72fr] lg:items-stretch">
+            <PortalResultsCard
+              data={data}
+              tier={tier}
+              scopeTally={scopeTally}
+              onClearState={() => handleSelectState(null)}
+              onSelectCandidate={setSelectedCandidate}
+            />
+            <ReportingProgressCard tally={scopeTally} />
+          </div>
+
+          {/* BENTO ROW 2: Explore Results by Location (Left) + Evidence Stream (Right) */}
+          <div className="grid gap-5 lg:grid-cols-[1.22fr_0.78fr] lg:items-stretch">
+            <section className="flex min-w-0 flex-col justify-between rounded-2xl border border-white/10 bg-[#07140e]/92 p-5 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md sm:p-6">
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#10e87a]/12 text-[#10e87a]">
+                      <MapPin className="h-4 w-4" />
+                    </span>
+                    <h2 className="text-[16.5px] font-bold tracking-tight text-white">Explore Results by Location</h2>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <div className="relative w-full sm:w-48">
+                      <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                      <Input
+                        value={stateSearch}
+                        onChange={(e) => setStateSearch(e.target.value)}
+                        placeholder="Search state..."
+                        aria-label="Search state"
+                        className="h-8 rounded-full border-white/12 bg-[#04100b] pl-8 pr-7 text-[12px] text-white placeholder:text-slate-400"
+                      />
+                      {stateSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setStateSearch("")}
+                          aria-label="Clear state search"
+                          className="absolute right-2.5 top-2 cursor-pointer text-slate-400 hover:text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setMode((m) => (m === "pulse" ? "leader" : "pulse"))}
+                      className={cn(
+                        "hidden h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition-colors sm:inline-flex",
+                        mode === "pulse"
+                          ? "border-[#10e87a]/50 bg-[#10e87a]/15 text-[#2ee88d]"
+                          : "border-white/12 bg-[#04100b] text-slate-300 hover:text-white",
+                      )}
+                    >
+                      {mode === "pulse" ? "Pulse overlay" : "Results map"}
+                    </button>
+                  </div>
+                </div>
+
+                {/* 5 Scope Pills */}
+                <div className="no-scrollbar mt-3.5 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {(
+                    [
+                      ["state", "State"],
+                      ["zone", "Geo-Political Zone"],
+                      ["lga", "LGA"],
+                      ["ward", "Ward"],
+                      ["pu", "Polling Unit"],
+                    ] as const
+                  ).map(([id, label]) => {
+                    const active = locationScope === id;
                     return (
                       <button
-                        key={st.code}
+                        key={id}
                         type="button"
-                        onClick={() => {
-                          setStateCode(st.code);
-                          setConstituency(null);
-                        }}
-                        className="flex w-full cursor-pointer items-center justify-between gap-2 px-1.5 py-2.5 text-left transition-colors hover:bg-muted/40"
+                        onClick={() => setLocationScope(id)}
+                        className={cn(
+                          "shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-3 py-1 text-[11.5px] font-semibold transition-colors",
+                          active
+                            ? "border-[#10e87a] bg-[#10e87a] text-[#031a0f] shadow-[0_0_16px_-4px_rgba(16,232,122,0.7)]"
+                            : "border-white/12 bg-[#04100b]/80 text-slate-300 hover:border-[#10e87a]/40 hover:text-white",
+                        )}
                       >
-                        <div className="min-w-0">
-                          <p className="truncate text-[13px] font-semibold text-foreground">
-                            {st.name}
-                            {statusLabel && (
-                              <span className="ml-2 text-[10.5px] font-normal text-muted-foreground">
-                                {statusLabel}
-                              </span>
-                            )}
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {st.zone} · {fmt(st.puTotal)} PUs
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-3 text-right">
-                          {st.leader ? (
-                            <PartyBadge id={st.leader} small />
-                          ) : st.pendingLeader ? (
-                            <PartyBadge id={st.pendingLeader} small />
-                          ) : (
-                            <span className="text-[11px] text-muted-foreground">—</span>
-                          )}
-                          <span className="w-10 font-mono text-[11.5px] tabular-nums text-muted-foreground">
-                            {st.reported > 0 ? Math.round(st.coverage * 100) + "%" : "0%"}
-                          </span>
-                        </div>
+                        {label}
                       </button>
                     );
                   })}
                 </div>
+
+                {/* Instant Search Matches */}
+                {stateSearch.trim().length > 0 && (
+                  <div className="mt-3 max-h-44 divide-y divide-white/10 overflow-y-auto rounded-xl border border-white/12 bg-[#04100b] scroll-glass">
+                    {matchingStates.length === 0 ? (
+                      <p className="px-3.5 py-3 text-[12px] text-slate-400">No state matches &ldquo;{stateSearch}&rdquo;</p>
+                    ) : (
+                      matchingStates.map((st) => (
+                        <button
+                          key={st.code}
+                          type="button"
+                          onClick={() => {
+                            handleSelectState(st.code);
+                            setStateSearch("");
+                          }}
+                          className="flex w-full cursor-pointer items-center justify-between px-3.5 py-2 text-left text-[12.5px] hover:bg-white/[0.06]"
+                        >
+                          <span className="font-semibold text-white">
+                            {st.name} <span className="font-normal text-slate-400">· {st.zone}</span>
+                          </span>
+                          <span className="font-mono text-[11px] tabular-nums text-[#2ee88d]">
+                            {fmt(st.puTotal)} PUs
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Zone Breakdown when Geo-Political Zone pill is active */}
+              {locationScope === "zone" && !data.selectedState ? (
+                <div className="mt-4 space-y-3">
+                  <ZoneGrid
+                    states={data.states}
+                    zone={zone}
+                    onZone={setZone}
+                    stateZone={(c) => STATE_BY_CODE[c]?.zone}
+                  />
+                  {zone && (
+                    <div className="grid max-h-[180px] gap-1.5 overflow-y-auto pt-1 sm:grid-cols-2 scroll-glass">
+                      {data.states
+                        .filter((s) => s.zone === zone)
+                        .map((st) => (
+                          <button
+                            key={st.code}
+                            type="button"
+                            onClick={() => handleSelectState(st.code)}
+                            className="flex cursor-pointer items-center justify-between rounded-lg border border-white/10 bg-[#04100b] px-3 py-2 text-left text-[12px] hover:border-[#10e87a]/45"
+                          >
+                            <span className="font-semibold text-white">{st.name}</span>
+                            <span className="font-mono text-[11px] tabular-nums text-slate-400">{fmt(st.puTotal)} PUs</span>
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  {/* Map + Vertical Legend on Desktop */}
+                  <div className="grid items-center gap-4 md:grid-cols-[1.45fr_0.55fr]">
+                    <div className="relative">
+                      <NigeriaMap
+                        states={data.states}
+                        selected={stateCode}
+                        onSelect={(c) => handleSelectState(stateCode === c ? null : c)}
+                        mode={mode}
+                        zone={zone}
+                        pulse={pulse?.byState}
+                        tier={tier}
+                        hideLegend
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute bottom-3 left-3 hidden h-7 w-7 items-center justify-center rounded-full border border-white/12 bg-[#04100b]/85 text-[9.5px] font-bold text-slate-300 sm:flex"
+                      >
+                        <Compass className="h-3.5 w-3.5 text-[#10e87a]" />
+                      </span>
+                    </div>
+
+                    {/* Desktop Vertical Status Legend matching reference */}
+                    <div className="hidden space-y-2.5 text-[12px] md:block">
+                      {MAP_LEGEND_ITEMS.map((item) => (
+                        <div key={item.label} className="flex items-center gap-2.5 text-slate-200">
+                          <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", item.dot)} />
+                          <span>{item.label}</span>
+                        </div>
+                      ))}
+                      {!data.selectedState && (
+                        <div className="pt-2">
+                          <select
+                            value={stateCode ?? ""}
+                            onChange={(e) => handleSelectState(e.target.value || null)}
+                            aria-label="Select state"
+                            className="h-8 w-full rounded-lg border border-white/12 bg-[#04100b] px-2 text-[11.5px] font-medium text-slate-200 outline-none focus:border-[#10e87a]"
+                          >
+                            <option value="">All 37 states</option>
+                            {STATES.map((s) => (
+                              <option key={s.code} value={s.code}>
+                                {s.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Mobile Horizontal Dot Legend matching iPhone reference */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-300 md:hidden">
+                    {MAP_LEGEND_ITEMS.map((item) => (
+                      <span key={item.label} className="inline-flex items-center gap-1.5">
+                        <span className={cn("h-2 w-2 rounded-full", item.dot)} />
+                        <span>{item.label === "Citizen-Verified" ? "Verified" : item.label}</span>
+                      </span>
+                    ))}
+                  </div>
+
+                  {/* Selected State / LGA / Ward / PU Drilldown */}
+                  {data.selectedState ? (
+                    <div className="space-y-2">
+                      {(tier === "senate" || tier === "reps" || tier === "assembly") && data.race.constituencies.length > 0 && (
+                        <select
+                          value={constituency ?? ""}
+                          onChange={(e) => setConstituency(e.target.value || null)}
+                          className="h-8 w-full rounded-lg border border-white/12 bg-[#04100b] px-2.5 text-[12px] text-white outline-none focus:border-[#10e87a]"
+                        >
+                          <option value="">All {tier === "assembly" ? "LGAs" : "districts"} in {data.selectedState.name}</option>
+                          {data.race.constituencies.map((c) => (
+                            <option key={c} value={c}>
+                              {titleCase(c)}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <StateDrilldown
+                        stateCode={data.selectedState.code}
+                        stateName={data.selectedState.name}
+                        tier={tier}
+                        lgas={data.selectedState.lgas}
+                        submissions={submissions}
+                        q={stateSearch}
+                        lga={selectedLga}
+                        ward={selectedWard}
+                        onSelectLga={(code) => {
+                          setSelectedLga(code);
+                          setSelectedWard(null);
+                          if (code) setLocationScope("ward");
+                        }}
+                        onSelectWard={(code) => {
+                          setSelectedWard(code);
+                          if (code) setLocationScope("pu");
+                        }}
+                        onPU={(code) => setPuInspect({ code, tier })}
+                        onClearState={() => handleSelectState(null)}
+                      />
+                    </div>
+                  ) : (
+                    (locationScope === "lga" || locationScope === "ward" || locationScope === "pu") && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#04100b]/80 px-3.5 py-2.5 text-[12px] text-slate-300">
+                        <span>Tap any state on the map or pick below to browse {locationScope.toUpperCase()}s:</span>
+                        <select
+                          value=""
+                          onChange={(e) => handleSelectState(e.target.value || null)}
+                          aria-label="Pick state to drill down"
+                          className="h-8 rounded-lg border border-white/12 bg-[#07140e] px-2.5 text-[12px] text-white outline-none focus:border-[#10e87a]"
+                        >
+                          <option value="">Choose state…</option>
+                          {STATES.map((s) => (
+                            <option key={s.code} value={s.code}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )
+                  )}
+                </div>
               )}
-            </div>
+            </section>
+
+            <CompactEvidenceStreamCard
+              tier={tier}
+              stateCode={stateCode}
+              submissions={submissions}
+              onInspectPU={(code, tId) => setPuInspect({ code, tier: tId })}
+            />
           </div>
-        </section>
 
-        {/* 3. BROADCAST CANDIDATE VOTE TABLE (flat horizontal meters) */}
-        {scopeTally && (
-          <CandidateBars
-            race={data.race}
-            tally={scopeTally}
-            tier={tier}
-            stateName={data.selectedState?.name ?? null}
-            onSelectCandidate={setSelectedCandidate}
-          />
-        )}
+          {/* BENTO ROW 3: Field Signals · Corroboration Queue · Exit-Poll Sentiment */}
+          <div className="grid gap-5 md:grid-cols-3">
+            <FieldSignalsCard
+              pulse={pulse}
+              stateCode={stateCode}
+              timelineOpen={showTimelineDetail}
+              onToggleTimeline={() => setShowTimelineDetail((v) => !v)}
+            />
+            <CorroborationQueueCard
+              tier={tier}
+              stateCode={stateCode}
+              submissions={submissions}
+              onInspectPU={(code) => setPuInspect({ code, tier })}
+            />
+            <ExitSentimentCard
+              tier={tier}
+              stateCode={stateCode}
+              detailOpen={showSentimentDetail}
+              onToggleDetail={() => setShowSentimentDetail((v) => !v)}
+            />
+          </div>
 
-        {/* 3b. SEARCHABLE CANDIDATE & SLATE DIRECTORY (Presidential, Governorship, Senate, Reps & State Assembly) */}
-        <CandidateDirectory
-          activeTier={tier}
-          stateCode={stateCode}
-          tally={scopeTally}
-          onSelectCandidate={setSelectedCandidate}
-        />
+          {/* Optional Expandable Pulse Timeline & Full Exit Survey Breakdown */}
+          <AnimatePresence initial={false}>
+            {showTimelineDetail && (
+              <motion.section
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.22 }}
+                className="rounded-2xl border border-white/10 bg-[#07140e]/92 p-5"
+              >
+                <p className="label-caps text-[#2ee88d]">Election-Day Pulse · 08:00 – 14:30 WAT</p>
+                <div className="mt-3">
+                  <PulseStrip
+                    pulse={pulse}
+                    stateCode={stateCode}
+                    onMapPulse={() => setMode((m) => (m === "pulse" ? "leader" : "pulse"))}
+                    mapPulse={mode === "pulse"}
+                  />
+                </div>
+                <PulseTimeline pulses={pulses} stateCode={stateCode} />
+              </motion.section>
+            )}
+          </AnimatePresence>
 
-        {/* 4. LIVE EVIDENCE FEED */}
-        <EvidenceFeed
-          stateCode={stateCode}
-          tier={tier}
-          onInspectPU={(code, tId) => setPuInspect({ code, tier: tId })}
-        />
+          <AnimatePresence initial={false}>
+            {showSentimentDetail && (
+              <motion.div
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.22 }}
+              >
+                <ExitSurveyPanel tier={tier} stateCode={stateCode} />
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-        {/* 5. SECONDARY SECTIONS */}
-        <div className="space-y-5 border-t border-border pt-6">
-          <section className="rounded-lg border border-border bg-card p-4 sm:p-5">
-            <p className="label-caps">Election-Day Pulse · 08:00 – 14:30 WAT</p>
-            <h3 className="mt-0.5 text-[16px] font-bold text-foreground">{labels.pulseTitle}</h3>
-            <div className="mt-3">
-              <PulseStrip
-                pulse={pulse}
-                stateCode={stateCode}
-                onMapPulse={() => setMode((m) => (m === "pulse" ? "leader" : "pulse"))}
-                mapPulse={mode === "pulse"}
-              />
-            </div>
-            <PulseTimeline pulses={pulses} stateCode={stateCode} />
-          </section>
+          {/* LIVE PARTY STANDINGS / VOTE TABLE (shown when results exist or non-presidential detail) */}
+          {scopeTally && scopeTally.reported > 0 && (
+            <CandidateBars
+              race={data.race}
+              tally={scopeTally}
+              tier={tier}
+              stateName={data.selectedState?.name ?? null}
+              onSelectCandidate={setSelectedCandidate}
+            />
+          )}
 
-          <ExitSurveyPanel tier={tier} stateCode={stateCode} />
-
-          <section className="rounded-lg border border-border bg-card p-4 sm:p-5">
-            <p className="label-caps">Corroboration radar</p>
-            <h3 className="mt-0.5 text-[16px] font-bold text-foreground">{labels.witnessTitle}</h3>
-            <div className="mt-3">
-              <WitnessQueue
-                tier={tier}
-                stateCode={stateCode}
-                onOpenPU={(code) => setPuInspect({ code, tier })}
-              />
-            </div>
-          </section>
-
-          {data.spread && (
-            <section className="rounded-lg border border-border bg-card p-4 sm:p-5">
-              <p className="label-caps">Constitutional 25% spread detail</p>
-              <h3 className="mt-0.5 text-[16px] font-bold text-foreground">
+          {/* CONSTITUTIONAL 25% SPREAD DETAIL (shown when spread data has reported states or user inspects) */}
+          {data.spread && scopeTally.reported > 0 && (
+            <section className="rounded-2xl border border-white/10 bg-[#07140e]/92 p-5">
+              <p className="label-caps text-[#2ee88d]">Constitutional 25% spread detail</p>
+              <h3 className="mt-0.5 text-[16px] font-bold text-white">
                 {data.spread.kind === "presidential"
                   ? "36 states + FCT breakdown (24 needed)"
                   : data.spread.scopeName + " LGA breakdown (" + data.spread.threshold + " of " + data.spread.units + " needed)"}
@@ -773,8 +885,7 @@ export default function Portal() {
                   }}
                   onPickState={(code) => {
                     if (data.spread?.kind === "presidential") {
-                      setStateCode(code);
-                      setConstituency(null);
+                      handleSelectState(code);
                     }
                   }}
                 />
@@ -782,36 +893,21 @@ export default function Portal() {
             </section>
           )}
 
-          <section className="rounded-lg border border-border bg-card p-4 sm:p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <p className="label-caps">Regional breakdown</p>
-                <h3 className="mt-0.5 text-[16px] font-bold text-foreground">Six geopolitical zones</h3>
-              </div>
-              {zone && (
-                <button
-                  type="button"
-                  onClick={() => setZone(null)}
-                  className="cursor-pointer text-[12px] font-medium text-info hover:text-sky-200"
-                >
-                  Clear filter ×
-                </button>
-              )}
-            </div>
-            <ZoneGrid
-              states={data.states}
-              zone={zone}
-              onZone={setZone}
-              stateZone={(c) => STATE_BY_CODE[c]?.zone}
-            />
-          </section>
+          {/* SEARCHABLE INEC CANDIDATE & SLATE DIRECTORY */}
+          <CandidateDirectory
+            activeTier={tier}
+            stateCode={stateCode}
+            tally={scopeTally}
+            onSelectCandidate={setSelectedCandidate}
+          />
 
-          <footer className="space-y-4 rounded-lg border border-border bg-card p-5 text-[12px] text-muted-foreground">
+          {/* REFERENCE FOOTER */}
+          <footer className="space-y-4 rounded-2xl border border-white/10 bg-[#07140e]/90 p-5 text-[12px] text-slate-400">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setShowParties((v) => !v)}
-                className="cursor-pointer font-semibold text-foreground hover:text-info"
+                className="cursor-pointer font-semibold text-white hover:text-[#2ee88d]"
               >
                 {showParties ? "Hide" : "Show"} all {PARTIES.length} INEC-registered parties {showParties ? "↑" : "↓"}
               </button>
@@ -823,55 +919,69 @@ export default function Portal() {
             {showParties && (
               <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                 {PARTIES.map((p) => (
-                  <div key={p.acronym} className="flex items-center gap-2 rounded-md border border-border bg-background/40 px-2.5 py-2">
+                  <div key={p.acronym} className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#04100b] px-2.5 py-2">
                     <PartyLogo id={p.acronym} size={20} />
                     <div className="min-w-0">
-                      <p className="truncate text-[11.5px] font-bold text-foreground">{p.acronym}</p>
-                      <p className="truncate text-[10px] text-muted-foreground">{p.name}</p>
+                      <p className="truncate text-[11.5px] font-bold text-white">{p.acronym}</p>
+                      <p className="truncate text-[10px] text-slate-400">{p.name}</p>
                     </div>
                   </div>
                 ))}
               </div>
             )}
 
-            <div className="grid gap-4 border-t border-border pt-4 md:grid-cols-3">
+            <div className="grid gap-4 border-t border-white/10 pt-4 md:grid-cols-3">
               <div>
-                <p className="font-semibold text-foreground">Consensus rules</p>
+                <p className="font-semibold text-white">Consensus rules</p>
                 <p className="mt-1 leading-relaxed">
                   Evidence-weighted: video (45), Form EC8A photo (40), GPS ≤500m (15). Citizen-Verified requires ≥{data.rules.quorumCount} matching proof-backed reports (≥{data.rules.quorumWeight} pts). Conflicting proof flags Disputed.
                 </p>
               </div>
               <div>
-                <p className="font-semibold text-foreground">Official INEC reference data</p>
+                <p className="font-semibold text-white">Official INEC reference data</p>
                 <p className="mt-1 leading-relaxed">
                   Parties &amp; logos from inecnigeria.org/parties; candidate lists from INEC final publications; 177,299 PUs from INEC CVR ({data.directory.retrievedAt}).
                 </p>
               </div>
               <div>
-                <p className="font-semibold text-foreground">Disclaimer</p>
+                <p className="font-semibold text-white">Disclaimer</p>
                 <p className="mt-1 leading-relaxed">{data.disclaimer}</p>
               </div>
             </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 text-[12px]">
+              <div className="flex items-center gap-2.5">
+                <Emblem size={22} />
+                <span className="font-bold text-white">weRev</span>
+                <span className="text-white/20">|</span>
+                <span className="text-slate-300">Trusted. Transparent. For a Better Nigeria.</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-slate-400">
+                <span>Powered by</span>
+                <span className="font-bold text-white">weRev</span>
+                <Emblem size={16} />
+              </div>
+            </div>
           </footer>
-        </div>
-      </main>
+        </main>
 
-      {puInspect && (
-        <PUDrawer
-          puId={puInspect.code}
-          tier={puInspect.tier}
-          onClose={() => setPuInspect(null)}
-          refreshKey={submissions.length}
-        />
-      )}
+        {puInspect && (
+          <PUDrawer
+            puId={puInspect.code}
+            tier={puInspect.tier}
+            onClose={() => setPuInspect(null)}
+            refreshKey={submissions.length}
+          />
+        )}
 
-      {selectedCandidate && (
-        <CandidateProfileModal
-          key={selectedCandidate.candidate.party + selectedCandidate.tier + (selectedCandidate.stateName ?? "")}
-          item={selectedCandidate}
-          onClose={() => setSelectedCandidate(null)}
-        />
-      )}
-    </div>
+        {selectedCandidate && (
+          <CandidateProfileModal
+            key={selectedCandidate.candidate.party + selectedCandidate.tier + (selectedCandidate.stateName ?? "")}
+            item={selectedCandidate}
+            onClose={() => setSelectedCandidate(null)}
+          />
+        )}
+      </div>
+    </MotionConfig>
   );
 }

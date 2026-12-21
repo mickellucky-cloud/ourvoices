@@ -46,7 +46,7 @@ function CandidatePortraitPanel({
     <button
       type="button"
       onClick={onSelect}
-      className="group relative min-w-0 w-full cursor-pointer overflow-hidden rounded-md border border-border bg-background/60 p-3.5 text-left transition-colors hover:border-info/50 hover:bg-background/85 sm:p-5"
+      className="group relative min-w-0 w-full cursor-pointer overflow-hidden rounded-xl border border-white/10 bg-[#04100b]/85 p-3.5 text-left transition-colors hover:border-[#10e87a]/45 hover:bg-[#081a12] sm:p-5"
     >
       {/* Crisp 3px architectural party accent bar */}
       <div className="absolute inset-x-0 top-0 h-[3px]" style={{ backgroundColor: color }} />
@@ -212,7 +212,7 @@ export default function HeroScoreboard({
   // 1. COUNCILLORSHIP
   if (tier === "councillorship") {
     return (
-      <section className="rounded-lg border border-border bg-card p-5 sm:p-6">
+      <section className="rounded-2xl border border-white/10 bg-[#07140e]/92 p-5 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="label-caps">Local Government · SIEC</p>
@@ -257,7 +257,7 @@ export default function HeroScoreboard({
           ];
 
     return (
-      <section className="rounded-lg border border-border bg-card p-5 sm:p-6">
+      <section className="rounded-2xl border border-white/10 bg-[#07140e]/92 p-5 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -397,7 +397,7 @@ export default function HeroScoreboard({
           ];
 
     return (
-      <section className="rounded-lg border border-border bg-card p-5 sm:p-6">
+      <section className="rounded-2xl border border-white/10 bg-[#07140e]/92 p-5 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -514,7 +514,7 @@ export default function HeroScoreboard({
 
     if (data.selectedState && data.race.status === "none") {
       return (
-        <section className="rounded-lg border border-border bg-card p-5 sm:p-6">
+        <section className="rounded-2xl border border-white/10 bg-[#07140e]/92 p-5 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2.5">
@@ -549,7 +549,7 @@ export default function HeroScoreboard({
       const units = sp?.units && sp.units > 0 ? sp.units : fallbackLgas;
 
       return (
-        <section className="rounded-lg border border-border bg-card p-4 sm:p-6">
+        <section className="rounded-2xl border border-white/10 bg-[#07140e]/92 p-4 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
@@ -650,7 +650,7 @@ export default function HeroScoreboard({
           ];
 
     return (
-      <section className="rounded-lg border border-border bg-card p-5 sm:p-6">
+      <section className="rounded-2xl border border-white/10 bg-[#07140e]/92 p-5 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-[22px] font-bold tracking-tight text-foreground sm:text-[26px]">
@@ -720,7 +720,7 @@ export default function HeroScoreboard({
   const u2 = spread?.candidates.find((x) => x.party === c2?.party)?.units ?? 0;
 
   return (
-    <section className="rounded-lg border border-border bg-card p-4 sm:p-6">
+    <section className="rounded-2xl border border-white/10 bg-[#07140e]/92 p-4 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -763,7 +763,7 @@ export default function HeroScoreboard({
       </div>
 
       {c1 && c2 && (
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:mt-5 sm:gap-4">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:mt-5 sm:grid-cols-2 sm:gap-4">
           <CandidatePortraitPanel
             c={c1}
             votes={scopeTally.votes[c1.party] ?? 0}

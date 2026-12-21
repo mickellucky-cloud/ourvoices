@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, MotionConfig, motion, type PanInfo } from "motion/react";
 import {
@@ -10,6 +11,10 @@ import {
   ShieldCheck,
   TrendingUp,
 } from "lucide-react";
+import onboardDemocracyImg from "../public/images/miniapp/onboard-democracy.jpg";
+import onboardVerifyImg from "../public/images/miniapp/onboard-verify.jpg";
+import onboardMovementImg from "../public/images/miniapp/onboard-movement.jpg";
+import { clampOnboardingIndex, resolveOnboardingSwipeDirection } from "@/lib/miniapp-flow";
 import { cn } from "@/lib/utils";
 import { Emblem } from "./ui";
 
@@ -22,9 +27,7 @@ export interface MiniAppOnboardingProps {
 }
 
 const SLIDE_COUNT = 4;
-const SWIPE_THRESHOLD_PX = 56;
-const SWIPE_VELOCITY_THRESHOLD = 420;
-const SPRING = { type: "spring" as const, bounce: 0, duration: 0.36 };
+const SPRING = { type: "spring" as const, damping: 28, stiffness: 310, mass: 0.9 };
 
 export function MiniAppOnboarding({
   onComplete,
@@ -34,12 +37,12 @@ export function MiniAppOnboarding({
   userEmail,
 }: MiniAppOnboardingProps) {
   const [index, setIndex] = useState(0);
-  const [direction, setDirection] = useState(1);
+  const [direction, setDirection] = useState<1 | -1>(1);
   const [signingIn, setSigningIn] = useState(false);
 
   const goTo = useCallback(
     (next: number) => {
-      const clamped = Math.max(0, Math.min(SLIDE_COUNT - 1, next));
+      const clamped = clampOnboardingIndex(next, SLIDE_COUNT);
       if (clamped === index) return;
       setDirection(clamped > index ? 1 : -1);
       setIndex(clamped);
@@ -72,33 +75,40 @@ export function MiniAppOnboarding({
   }, [handleNext, goTo, index]);
 
   const onDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    if (info.offset.x < -SWIPE_THRESHOLD_PX || info.velocity.x < -SWIPE_VELOCITY_THRESHOLD) {
-      if (index < SLIDE_COUNT - 1) goTo(index + 1);
-    } else if (info.offset.x > SWIPE_THRESHOLD_PX || info.velocity.x > SWIPE_VELOCITY_THRESHOLD) {
-      if (index > 0) goTo(index - 1);
-    }
+    const step = resolveOnboardingSwipeDirection(info.offset.x, info.velocity.x, index, SLIDE_COUNT);
+    if (step !== 0) goTo(index + step);
   };
 
-  const variants = {
+  const slideVariants = {
     enter: (dir: number) => ({
-      x: dir > 0 ? 48 : -48,
+      x: dir > 0 ? "22%" : "-22%",
       opacity: 0,
+      scale: 0.985,
     }),
     center: {
-      x: 0,
+      x: "0%",
       opacity: 1,
+      scale: 1,
     },
     exit: (dir: number) => ({
-      x: dir > 0 ? -48 : 48,
+      x: dir > 0 ? "-18%" : "18%",
       opacity: 0,
+      scale: 0.985,
     }),
   };
 
-  const formattedTotalPUs = totalPollingUnits > 0 ? totalPollingUnits.toLocaleString("en-NG") : "176,846";
+  const formattedTotalPUs = totalPollingUnits > 0 ? totalPollingUnits.toLocaleString("en-NG") : "177,299";
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-[#030a07] text-slate-50">
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0, scale: 0.98 }}
+        transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+        data-slide={index}
+        className="fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-[#030a07] text-slate-50"
+      >
         {/* Ambient emerald glow */}
         <div
           aria-hidden="true"
@@ -109,10 +119,14 @@ export function MiniAppOnboarding({
         <div className="relative z-20 mx-auto flex w-full max-w-[520px] shrink-0 items-center justify-between px-5 pb-1.5 pt-[max(14px,env(safe-area-inset-top))]">
           <div className="flex items-center gap-2">
             {index > 0 && (
-              <div className="flex items-center gap-2">
+              <motion.div
+                initial={{ opacity: 0, x: -6 }}
+                animate={{ opacity: 1, x: 0 }}
+                className="flex items-center gap-2"
+              >
                 <Emblem size={24} />
                 <span className="text-[13px] font-semibold tracking-tight text-white/90">weRev Reporter</span>
-              </div>
+              </motion.div>
             )}
           </div>
           <button
@@ -124,7 +138,7 @@ export function MiniAppOnboarding({
           </button>
         </div>
 
-        {/* Slide viewport (1:1 horizontal swipe gesture) */}
+        {/* Slide viewport (1:1 horizontal swipe gesture with popLayout continuous deck) */}
         <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-[520px] flex-1 flex-col overflow-hidden px-5 pb-[max(16px,env(safe-area-inset-bottom))]">
           <motion.div
             className="flex min-h-0 flex-1 flex-col justify-between"
@@ -133,199 +147,223 @@ export function MiniAppOnboarding({
             dragElastic={0.18}
             onDragEnd={onDragEnd}
           >
-            <AnimatePresence mode="wait" custom={direction} initial={false}>
-              <motion.div
-                key={index}
-                custom={direction}
-                variants={variants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={SPRING}
-                className="flex min-h-0 flex-1 flex-col"
-              >
-                {index === 0 && (
-                  <div className="flex min-h-0 flex-1 flex-col justify-between gap-2">
-                    {/* Brand + Headline + Hero Visual */}
-                    <div className="flex shrink-0 flex-col items-center pt-0.5 text-center">
-                      <Emblem size={42} />
-                      <p className="mt-2 text-[20px] font-bold tracking-tight text-white">weRev Reporter</p>
-                      <p className="text-[12px] font-medium text-emerald-200/75">Nigeria Election Intelligence</p>
+            <div className="relative min-h-0 flex-1">
+              <AnimatePresence mode="popLayout" custom={direction} initial={false}>
+                <motion.div
+                  key={index}
+                  custom={direction}
+                  variants={slideVariants}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  transition={SPRING}
+                  className="flex h-full min-h-0 w-full flex-col"
+                >
+                  {index === 0 && (
+                    <div className="flex min-h-0 flex-1 flex-col justify-between gap-2">
+                      <div className="flex shrink-0 flex-col items-center pt-0.5 text-center">
+                        <Emblem size={42} />
+                        <p className="mt-2 text-[20px] font-bold tracking-tight text-white">weRev Reporter</p>
+                        <p className="text-[12px] font-medium text-emerald-200/75">Nigeria Election Intelligence</p>
 
-                      <h1 className="mt-4 text-[32px] font-bold leading-[1.06] tracking-[-0.025em] text-white sm:text-[36px]">
-                        Your Voice.
-                        <br />
-                        <span className="text-[#10e87a]">Our Democracy.</span>
-                      </h1>
-                      <p className="mt-2.5 max-w-[330px] text-[13.5px] leading-snug text-slate-300/90">
-                        Submit verified polling-unit results, track live tallies, and follow Election-Day pulse across Nigeria.
-                      </p>
+                        <h1 className="mt-4 text-[32px] font-bold leading-[1.06] tracking-[-0.025em] text-white sm:text-[36px]">
+                          Your Voice.
+                          <br />
+                          <span className="text-[#10e87a]">Our Democracy.</span>
+                        </h1>
+                        <p className="mt-2.5 max-w-[330px] text-[13.5px] leading-snug text-slate-300/90">
+                          Submit verified polling-unit results, track live tallies, and follow Election-Day pulse across Nigeria.
+                        </p>
+                      </div>
+
+                      <div className="relative mx-auto my-1 min-h-[160px] max-h-[340px] w-full max-w-[380px] flex-1 overflow-hidden rounded-2xl border border-white/10 bg-[#05120c]">
+                        <Image
+                          src={onboardDemocracyImg}
+                          alt="Nigerian citizens raising hands with the Nigerian flag"
+                          fill
+                          priority
+                          quality={95}
+                          placeholder="blur"
+                          referrerPolicy="no-referrer"
+                          sizes="(max-width: 640px) 92vw, 380px"
+                          className="object-cover object-center"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#030a07] via-transparent to-[#030a07]/60"
+                        />
+                      </div>
                     </div>
+                  )}
 
-                    <div className="relative mx-auto my-1 min-h-[160px] max-h-[340px] w-full max-w-[380px] flex-1 overflow-hidden rounded-2xl">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src="/images/miniapp/onboard-democracy.jpg"
-                        alt="Nigerian citizens raising hands with the Nigerian flag"
-                        className="h-full w-full object-cover object-center"
-                      />
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#030a07] via-transparent to-[#030a07]/65"
-                      />
-                    </div>
-                  </div>
-                )}
+                  {index === 1 && (
+                    <div className="flex min-h-0 flex-1 flex-col justify-between gap-2">
+                      <div className="relative mx-auto flex min-h-0 w-full max-w-[310px] flex-1 items-center justify-center">
+                        <div className="relative w-full rotate-[-2deg] rounded-[30px] border border-[#10e87a]/35 bg-[#07140e]/95 p-4 shadow-[0_24px_70px_-20px_rgba(16,232,122,0.28)] backdrop-blur-xl">
+                          <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                            <div className="flex items-center gap-2">
+                              <Emblem size={24} />
+                              <div>
+                                <p className="text-[12.5px] font-bold leading-none text-white">weRev</p>
+                                <p className="mt-0.5 text-[10px] text-emerald-300/75">Live Portal</p>
+                              </div>
+                            </div>
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#10e87a]/40 bg-[#10e87a]/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#2ee88d]">
+                              <TrendingUp className="h-3 w-3" />
+                              Live Results
+                            </span>
+                          </div>
 
-                {index === 1 && (
-                  <div className="flex min-h-0 flex-1 flex-col justify-between gap-2">
-                    {/* Live Preview Phone Card built with real UI markup */}
-                    <div className="relative mx-auto flex min-h-0 w-full max-w-[310px] flex-1 items-center justify-center">
-                      <div className="relative w-full rotate-[-2deg] rounded-[30px] border border-[#10e87a]/35 bg-[#07140e]/95 p-4 shadow-[0_24px_70px_-20px_rgba(16,232,122,0.28)] backdrop-blur-xl">
-                        <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                          <div className="flex items-center gap-2">
-                            <Emblem size={24} />
-                            <div>
-                              <p className="text-[12.5px] font-bold leading-none text-white">weRev</p>
-                              <p className="mt-0.5 text-[10px] text-emerald-300/75">Live Portal</p>
+                          <div className="mt-3 rounded-xl border border-white/10 bg-black/35 p-3">
+                            <div className="flex items-center justify-between">
+                              <p className="text-[11px] font-medium text-slate-300">INEC Units Monitored</p>
+                              <span className="font-mono text-[10.5px] font-semibold text-[#2ee88d]">36 + FCT</span>
+                            </div>
+                            <p className="mt-1 font-mono text-[26px] font-bold leading-none tabular-nums text-white">
+                              {formattedTotalPUs}
+                            </p>
+                            <div className="mt-2.5 flex h-10 items-end gap-1.5">
+                              {[24, 38, 31, 48, 44, 62, 58, 76, 84, 96].map((h, i) => (
+                                <motion.span
+                                  key={i}
+                                  initial={{ scaleY: 0.15, opacity: 0.4 }}
+                                  animate={{ scaleY: 1, opacity: 1 }}
+                                  transition={{ delay: 0.06 + i * 0.025, duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                                  style={{ height: `${h}%`, transformOrigin: "bottom" }}
+                                  className="flex-1 rounded-t-sm bg-gradient-to-t from-[#10e87a]/20 to-[#10e87a]"
+                                />
+                              ))}
                             </div>
                           </div>
-                          <span className="inline-flex items-center gap-1 rounded-full border border-[#10e87a]/40 bg-[#10e87a]/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#2ee88d]">
-                            <TrendingUp className="h-3 w-3" />
-                            Live Results
+
+                          <div className="mt-2.5 grid grid-cols-2 gap-2">
+                            <div className="rounded-xl border border-white/10 bg-black/35 p-2.5">
+                              <p className="text-[10px] text-slate-400">Live Reports</p>
+                              <p className="mt-1 font-mono text-[18px] font-bold tabular-nums text-white">
+                                {liveCount.toLocaleString("en-NG")}
+                              </p>
+                            </div>
+                            <div className="rounded-xl border border-[#10e87a]/25 bg-[#10e87a]/[0.08] p-2.5">
+                              <p className="text-[10px] text-emerald-200/80">Verification</p>
+                              <p className="mt-1 flex items-center gap-1 text-[13px] font-bold text-[#2ee88d]">
+                                <BarChart3 className="h-3.5 w-3.5" />
+                                EC8A + GPS
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 pb-1 pt-2 text-center">
+                        <h1 className="text-[31px] font-bold leading-[1.08] tracking-[-0.025em] text-white sm:text-[35px]">
+                          Real-Time
+                          <br />
+                          <span className="text-[#10e87a]">Election Intelligence</span>
+                        </h1>
+                        <p className="mx-auto mt-2.5 max-w-[330px] text-[13.5px] leading-snug text-slate-300/90">
+                          See verified polling-unit tallies, state coverage, and Form EC8A consensus as results come in.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {index === 2 && (
+                    <div className="flex min-h-0 flex-1 flex-col justify-between gap-2">
+                      <div className="relative mx-auto my-1 min-h-[150px] max-h-[340px] w-full max-w-[360px] flex-1 overflow-hidden rounded-2xl border border-white/10 bg-[#05120c]">
+                        <Image
+                          src={onboardVerifyImg}
+                          alt="Verification shield with GPS beacon and tally sheet"
+                          fill
+                          priority
+                          quality={95}
+                          placeholder="blur"
+                          referrerPolicy="no-referrer"
+                          sizes="(max-width: 640px) 92vw, 360px"
+                          className="object-cover object-center"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#030a07] via-transparent to-[#030a07]/45"
+                        />
+                      </div>
+
+                      <div className="shrink-0 pb-1 text-center">
+                        <h1 className="text-[31px] font-bold leading-[1.08] tracking-[-0.025em] text-white sm:text-[35px]">
+                          Verify &amp; Report
+                          <br />
+                          <span className="text-[#10e87a]">with Confidence</span>
+                        </h1>
+                        <p className="mx-auto mt-2 max-w-[340px] text-[13.5px] leading-snug text-slate-300/90">
+                          Every report is backed by Form EC8A photo or video evidence, AI arithmetic checks, and GPS proximity.
+                        </p>
+
+                        <div className="mt-4 grid grid-cols-3 gap-2">
+                          {(
+                            [
+                              { Icon: Crosshair, label: "GPS Check" },
+                              { Icon: ScanLine, label: "EC8A AI Scan" },
+                              { Icon: ShieldCheck, label: "Open Consensus" },
+                            ] as const
+                          ).map(({ Icon, label }, idx) => (
+                            <motion.div
+                              key={label}
+                              initial={{ opacity: 0, y: 10 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: 0.08 + idx * 0.06, duration: 0.28 }}
+                              className="flex flex-col items-center gap-1.5"
+                            >
+                              <span className="flex h-11 w-11 items-center justify-center rounded-full border border-[#10e87a]/45 bg-[#10e87a]/12 text-[#10e87a] shadow-[0_0_24px_-6px_rgba(16,232,122,0.5)]">
+                                <Icon className="h-5 w-5" />
+                              </span>
+                              <span className="text-[11.5px] font-semibold leading-tight text-slate-200">{label}</span>
+                            </motion.div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {index === 3 && (
+                    <div className="flex min-h-0 flex-1 flex-col justify-between gap-2">
+                      <div className="relative min-h-[190px] max-h-[380px] w-full flex-1 overflow-hidden rounded-2xl border border-white/10 bg-[#05120c]">
+                        <Image
+                          src={onboardMovementImg}
+                          alt="Young Nigerian citizens standing before the National Assembly"
+                          fill
+                          priority
+                          quality={95}
+                          placeholder="blur"
+                          referrerPolicy="no-referrer"
+                          sizes="(max-width: 640px) 92vw, 480px"
+                          className="object-cover object-top"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#030a07] via-[#030a07]/15 to-[#030a07]/30"
+                        />
+                        <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex items-center justify-center gap-1.5">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#030a07]/75 px-3 py-1 backdrop-blur-md">
+                            <Emblem size={18} />
+                            <span className="text-[13px] font-bold tracking-tight text-white">weRev</span>
                           </span>
                         </div>
+                      </div>
 
-                        <div className="mt-3 rounded-xl border border-white/10 bg-black/35 p-3">
-                          <div className="flex items-center justify-between">
-                            <p className="text-[11px] font-medium text-slate-300">INEC Units Monitored</p>
-                            <span className="font-mono text-[10.5px] font-semibold text-[#2ee88d]">36 + FCT</span>
-                          </div>
-                          <p className="mt-1 font-mono text-[26px] font-bold leading-none tabular-nums text-white">
-                            {formattedTotalPUs}
-                          </p>
-                          <div className="mt-2.5 flex h-10 items-end gap-1.5">
-                            {[24, 38, 31, 48, 44, 62, 58, 76, 84, 96].map((h, i) => (
-                              <span
-                                key={i}
-                                className="flex-1 rounded-t-sm bg-gradient-to-t from-[#10e87a]/20 to-[#10e87a]"
-                                style={{ height: `${h}%` }}
-                              />
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="mt-2.5 grid grid-cols-2 gap-2">
-                          <div className="rounded-xl border border-white/10 bg-black/35 p-2.5">
-                            <p className="text-[10px] text-slate-400">Live Reports</p>
-                            <p className="mt-1 font-mono text-[18px] font-bold tabular-nums text-white">
-                              {liveCount.toLocaleString("en-NG")}
-                            </p>
-                          </div>
-                          <div className="rounded-xl border border-[#10e87a]/25 bg-[#10e87a]/[0.08] p-2.5">
-                            <p className="text-[10px] text-emerald-200/80">Verification</p>
-                            <p className="mt-1 flex items-center gap-1 text-[13px] font-bold text-[#2ee88d]">
-                              <BarChart3 className="h-3.5 w-3.5" />
-                              EC8A + GPS
-                            </p>
-                          </div>
-                        </div>
+                      <div className="shrink-0 pb-1 pt-1 text-center">
+                        <h1 className="text-[29px] font-bold leading-[1.08] tracking-[-0.025em] text-white sm:text-[33px]">
+                          Join the Movement
+                          <br />
+                          for a <span className="text-[#10e87a]">Better Nigeria</span>
+                        </h1>
+                        <p className="mx-auto mt-2 max-w-[330px] text-[13.5px] leading-snug text-slate-300/90">
+                          Be part of a transparent, accountable, and citizen-powered election monitoring network.
+                        </p>
                       </div>
                     </div>
-
-                    <div className="shrink-0 pb-1 pt-2 text-center">
-                      <h1 className="text-[31px] font-bold leading-[1.08] tracking-[-0.025em] text-white sm:text-[35px]">
-                        Real-Time
-                        <br />
-                        <span className="text-[#10e87a]">Election Intelligence</span>
-                      </h1>
-                      <p className="mx-auto mt-2.5 max-w-[330px] text-[13.5px] leading-snug text-slate-300/90">
-                        See verified polling-unit tallies, state coverage, and Form EC8A consensus as results come in.
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {index === 2 && (
-                  <div className="flex min-h-0 flex-1 flex-col justify-between gap-2">
-                    <div className="relative mx-auto my-1 min-h-[150px] max-h-[340px] w-full max-w-[360px] flex-1 overflow-hidden rounded-2xl">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src="/images/miniapp/onboard-verify.jpg"
-                        alt="Verification shield with GPS beacon and tally sheet"
-                        className="h-full w-full object-cover object-center"
-                      />
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#030a07] via-transparent to-[#030a07]/50"
-                      />
-                    </div>
-
-                    <div className="shrink-0 pb-1 text-center">
-                      <h1 className="text-[31px] font-bold leading-[1.08] tracking-[-0.025em] text-white sm:text-[35px]">
-                        Verify &amp; Report
-                        <br />
-                        <span className="text-[#10e87a]">with Confidence</span>
-                      </h1>
-                      <p className="mx-auto mt-2 max-w-[340px] text-[13.5px] leading-snug text-slate-300/90">
-                        Every report is backed by Form EC8A photo or video evidence, AI arithmetic checks, and GPS proximity.
-                      </p>
-
-                      <div className="mt-4 grid grid-cols-3 gap-2">
-                        {(
-                          [
-                            { Icon: Crosshair, label: "GPS Check" },
-                            { Icon: ScanLine, label: "EC8A AI Scan" },
-                            { Icon: ShieldCheck, label: "Open Consensus" },
-                          ] as const
-                        ).map(({ Icon, label }) => (
-                          <div key={label} className="flex flex-col items-center gap-1.5">
-                            <span className="flex h-11 w-11 items-center justify-center rounded-full border border-[#10e87a]/45 bg-[#10e87a]/12 text-[#10e87a] shadow-[0_0_24px_-6px_rgba(16,232,122,0.5)]">
-                              <Icon className="h-5 w-5" />
-                            </span>
-                            <span className="text-[11.5px] font-semibold leading-tight text-slate-200">{label}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {index === 3 && (
-                  <div className="flex min-h-0 flex-1 flex-col justify-between gap-2">
-                    <div className="relative min-h-[190px] max-h-[380px] w-full flex-1 overflow-hidden rounded-2xl">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src="/images/miniapp/onboard-movement.jpg"
-                        alt="Young Nigerian citizens standing before the National Assembly"
-                        className="h-full w-full object-cover object-top"
-                      />
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#030a07] via-[#030a07]/15 to-[#030a07]/35"
-                      />
-                      <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex items-center justify-center gap-1.5">
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#030a07]/70 px-3 py-1 backdrop-blur-md">
-                          <Emblem size={18} />
-                          <span className="text-[13px] font-bold tracking-tight text-white">weRev</span>
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="shrink-0 pb-1 pt-1 text-center">
-                      <h1 className="text-[29px] font-bold leading-[1.08] tracking-[-0.025em] text-white sm:text-[33px]">
-                        Join the Movement
-                        <br />
-                        for a <span className="text-[#10e87a]">Better Nigeria</span>
-                      </h1>
-                      <p className="mx-auto mt-2 max-w-[330px] text-[13.5px] leading-snug text-slate-300/90">
-                        Be part of a transparent, accountable, and citizen-powered election monitoring network.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </motion.div>
-            </AnimatePresence>
+                  )}
+                </motion.div>
+              </AnimatePresence>
+            </div>
 
             {/* Bottom Controls: Pagination Dots + Primary CTA */}
             <div className="shrink-0 pt-3">
@@ -394,7 +432,7 @@ export function MiniAppOnboarding({
             </div>
           </motion.div>
         </div>
-      </div>
+      </motion.div>
     </MotionConfig>
   );
 }
