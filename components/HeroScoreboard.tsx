@@ -24,7 +24,7 @@ function CandidatePortraitPanel({
   spreadUnits,
   spreadThreshold,
   spreadUnitWord,
-  align,
+  isLeading,
   onSelect,
 }: {
   c: InecCandidate;
@@ -33,86 +33,127 @@ function CandidatePortraitPanel({
   spreadUnits: number | null;
   spreadThreshold: number | null;
   spreadUnitWord: string;
-  align: "left" | "right";
+  align?: "left" | "right";
+  isLeading?: boolean;
   onSelect?: () => void;
 }) {
   const p = PARTY_BY_ID[c.party];
   const color = p?.color ?? "#38bdf8";
   const display = c.name ? titleCase(c.name) : "Pending court order";
   const shortName = c.name ? titleCase(c.name.split(" ").slice(0, 2).join(" ")) : "Court order";
-  const share = totalValid ? ((votes / totalValid) * 100).toFixed(1) + "%" : "0.0%";
+  const shareNum = totalValid ? (votes / totalValid) * 100 : 0;
+  const share = shareNum.toFixed(1) + "%";
 
   return (
     <button
       type="button"
       onClick={onSelect}
-      className="group relative min-w-0 w-full cursor-pointer overflow-hidden rounded-xl border border-white/10 bg-[#04100b]/85 p-3.5 text-left transition-colors hover:border-[#10e87a]/45 hover:bg-[#081a12] sm:p-5"
+      className="group relative min-w-0 w-full cursor-pointer overflow-hidden rounded-2xl border border-white/12 bg-gradient-to-br from-[#091c14]/95 via-[#05120c]/95 to-[#030b08]/98 p-3.5 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_16px_34px_-22px_rgba(0,0,0,0.95)] transition-all hover:border-white/25 hover:brightness-110 active:scale-[0.99] sm:p-5"
+      style={{ borderTopColor: color + "aa" }}
     >
-      {/* Crisp 3px architectural party accent bar */}
-      <div className="absolute inset-x-0 top-0 h-[3px]" style={{ backgroundColor: color }} />
-
+      {/* Ambient party-colored radial spotlight */}
       <div
-        className={
-          "flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4 " +
-          (align === "right" ? "sm:flex-row-reverse sm:text-right" : "")
-        }
-      >
-        <CandidateAvatar
-          src={c.portrait?.src}
-          partyId={c.party}
-          label={c.name ? display : ""}
-          size={68}
-          isSlate={c.isSlate}
-        />
+        aria-hidden="true"
+        className="pointer-events-none absolute -left-10 -top-10 h-36 w-36 rounded-full blur-3xl transition-opacity duration-300 group-hover:opacity-100"
+        style={{ backgroundColor: color, opacity: 0.16 }}
+      />
 
-        <div className="min-w-0 w-full flex-1">
-          <div className={"flex items-center gap-2 text-[11px] " + (align === "right" ? "sm:justify-end" : "")}>
-            <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-foreground">
-              <span className="h-2 w-2 rounded-xs" style={{ backgroundColor: color }} />
+      {/* Mobile: tight horizontal broadcast row; Desktop: spacious balanced editorial card */}
+      <div className="relative flex items-center gap-3.5 sm:gap-4">
+        <div className="shrink-0">
+          <CandidateAvatar
+            src={c.portrait?.src}
+            partyId={c.party}
+            label={c.name ? display : ""}
+            size={64}
+            isSlate={c.isSlate}
+          />
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-bold uppercase tracking-wider text-white"
+              style={{ borderColor: color + "55", backgroundColor: color + "1a" }}
+            >
+              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} />
               {c.party}
             </span>
-            {p?.name && <span className="hidden truncate text-muted-foreground md:inline">· {p.name}</span>}
+            {isLeading && votes > 0 && (
+              <span className="inline-flex items-center rounded-full border border-amber-300/35 bg-amber-400/12 px-2 py-0.5 font-mono text-[9.5px] font-bold uppercase tracking-wider text-amber-200">
+                Leading
+              </span>
+            )}
           </div>
 
-          <h3 className="mt-1 truncate text-[14px] font-bold tracking-tight text-foreground group-hover:text-info sm:text-[18px]">
+          <h3 className="mt-1.5 truncate text-[15px] font-bold leading-tight tracking-tight text-white group-hover:text-[#6bf8ac] sm:text-[18px]">
             <span className="sm:hidden">{shortName}</span>
             <span className="hidden sm:inline">{display}</span>
           </h3>
 
           {c.runningMate && (
-            <p className="hidden truncate text-[11.5px] text-muted-foreground sm:block">
-              Running mate: {titleCase(c.runningMate)}
-            </p>
-          )}
-          {c.bio && (
-            <p className="mt-0.5 hidden truncate text-[11px] text-muted-foreground/85 lg:block">
-              {c.bio}
+            <p className="mt-0.5 truncate text-[11px] text-slate-400 sm:text-[11.5px]">
+              Mate: {titleCase(c.runningMate)}
             </p>
           )}
 
-          <div
-            className={
-              "mt-2 flex items-baseline gap-2 " +
-              (align === "right" ? "sm:justify-end" : "")
-            }
-          >
-            <span className="font-mono text-[26px] font-bold leading-none tracking-tight tabular-nums text-foreground sm:text-[38px]">
+          {/* Mobile vote share bar */}
+          <div className="mt-2 sm:hidden">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{ width: Math.min(100, shareNum) + "%", backgroundColor: color }}
+              />
+            </div>
+            {spreadUnits !== null && spreadThreshold !== null && (
+              <p className="mt-1 font-mono text-[10.5px] tabular-nums text-slate-400">
+                <span className="font-semibold text-slate-200">{spreadUnits}</span>/{spreadThreshold} {spreadUnitWord} ≥25%
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Mobile right-aligned numeric readout */}
+        <div className="shrink-0 text-right sm:hidden">
+          <p className="font-mono text-[22px] font-extrabold leading-none tracking-tight tabular-nums text-white">
+            {fmt(votes)}
+          </p>
+          <p className="mt-1 font-mono text-[12px] font-bold tabular-nums" style={{ color }}>
+            {share}
+          </p>
+        </div>
+      </div>
+
+      {/* Desktop bottom vote readout + share progress bar */}
+      <div className="relative mt-4 hidden border-t border-white/10 pt-3.5 sm:block">
+        <div className="flex items-end justify-between gap-3">
+          <div className="flex items-baseline gap-2.5">
+            <span className="font-mono text-[34px] font-extrabold leading-none tracking-tight tabular-nums text-white">
               {fmt(votes)}
             </span>
-            <span className="font-mono text-[12px] font-semibold tabular-nums text-muted-foreground sm:text-[14px]">
+            <span className="font-mono text-[15px] font-bold tabular-nums" style={{ color }}>
               {share}
             </span>
           </div>
-
           {spreadUnits !== null && spreadThreshold !== null && (
-            <p className="mt-1.5 font-mono text-[11px] tabular-nums text-muted-foreground">
-              <span className="font-semibold text-foreground">{spreadUnits}</span> / {spreadThreshold} {spreadUnitWord} ≥25%
-            </p>
+            <span className="rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-1 font-mono text-[11px] tabular-nums text-slate-300">
+              <span className="font-bold text-white">{spreadUnits}</span> / {spreadThreshold} {spreadUnitWord} ≥25%
+            </span>
           )}
-
-          <span className="mt-1.5 hidden text-[11px] font-medium text-info group-hover:underline sm:inline-block">
-            Profile &amp; bio →
-          </span>
+        </div>
+        <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-white/10">
+          <div
+            className="h-full rounded-full transition-all duration-500"
+            style={{
+              width: Math.min(100, shareNum) + "%",
+              background: `linear-gradient(90deg, ${color}cc, ${color})`,
+              boxShadow: shareNum > 0 ? `0 0 12px ${color}66` : undefined,
+            }}
+          />
+        </div>
+        <div className="mt-2 flex items-center justify-between text-[11px]">
+          <span className="truncate text-slate-400">{p?.name ?? ""}</span>
+          <span className="shrink-0 font-semibold text-sky-300 group-hover:underline">Profile &amp; bio →</span>
         </div>
       </div>
     </button>
@@ -148,46 +189,62 @@ function SplitThresholdBar({
   const tickPct = threshold ? Math.min(100, Math.max(0, (threshold / safeTotal) * 100)) : null;
 
   return (
-    <div className="mt-4">
+    <div className="mt-5 rounded-xl border border-white/10 bg-black/25 p-3.5 sm:p-4">
       {tickPct !== null && (
-        <div className="relative mb-1.5 h-5">
+        <div className="relative mb-2 h-5">
           <div
             className="absolute -translate-x-1/2 whitespace-nowrap text-center font-mono text-[11px]"
-            style={{ left: Math.min(88, Math.max(12, tickPct)) + "%" }}
+            style={{ left: Math.min(86, Math.max(14, tickPct)) + "%" }}
           >
-            <span className="font-bold tabular-nums text-foreground">{threshold}</span>
-            {thresholdLabel && (
-              <span className="ml-1.5 hidden font-sans text-muted-foreground sm:inline">{thresholdLabel}</span>
-            )}
+            <span className="rounded-full border border-white/20 bg-[#0b1f17] px-2 py-0.5 font-bold tabular-nums text-white shadow-sm">
+              {threshold}
+              {thresholdLabel && (
+                <span className="ml-1.5 hidden font-sans font-medium text-slate-300 sm:inline">{thresholdLabel}</span>
+              )}
+            </span>
           </div>
         </div>
       )}
 
-      <div className="relative h-2.5 w-full overflow-hidden rounded-xs bg-muted">
+      <div className="relative h-3.5 w-full overflow-hidden rounded-full border border-white/10 bg-white/[0.06]">
         {leftPct > 0 && (
           <div
-            className="absolute inset-y-0 left-0 transition-all duration-500"
-            style={{ width: leftPct + "%", backgroundColor: leftColor }}
+            className="absolute inset-y-0 left-0 rounded-l-full transition-all duration-500"
+            style={{
+              width: leftPct + "%",
+              background: `linear-gradient(90deg, ${leftColor}aa, ${leftColor})`,
+              boxShadow: `0 0 14px ${leftColor}55`,
+            }}
           />
         )}
         {rightPct > 0 && (
           <div
-            className="absolute inset-y-0 right-0 transition-all duration-500"
-            style={{ width: rightPct + "%", backgroundColor: rightColor }}
+            className="absolute inset-y-0 right-0 rounded-r-full transition-all duration-500"
+            style={{
+              width: rightPct + "%",
+              background: `linear-gradient(270deg, ${rightColor}aa, ${rightColor})`,
+              boxShadow: `0 0 14px ${rightColor}55`,
+            }}
           />
         )}
         {tickPct !== null && (
           <div
-            className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-foreground"
+            className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-white shadow-[0_0_8px_rgba(255,255,255,0.85)]"
             style={{ left: tickPct + "%" }}
           />
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-        <span className="font-mono font-medium tabular-nums text-foreground/90">{leftLabel}</span>
-        <span className="text-center text-muted-foreground">{centerCaption}</span>
-        <span className="font-mono font-medium tabular-nums text-foreground/90">{rightLabel}</span>
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+        <span className="inline-flex items-center gap-1.5 font-mono font-semibold tabular-nums text-white">
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: leftColor }} />
+          {leftLabel}
+        </span>
+        <span className="text-center text-slate-400">{centerCaption}</span>
+        <span className="inline-flex items-center gap-1.5 font-mono font-semibold tabular-nums text-white">
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: rightColor }} />
+          {rightLabel}
+        </span>
       </div>
     </div>
   );
@@ -720,36 +777,50 @@ export default function HeroScoreboard({
   const u2 = spread?.candidates.find((x) => x.party === c2?.party)?.units ?? 0;
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-[#07140e]/92 p-4 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.9)] backdrop-blur-md sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-[22px] font-bold tracking-tight text-foreground sm:text-[26px]">
+    <section className="relative overflow-hidden rounded-2xl border border-white/12 bg-gradient-to-br from-[#081b13]/95 via-[#05120c]/96 to-[#030a07]/98 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_22px_48px_-24px_rgba(0,0,0,0.95)] backdrop-blur-xl sm:p-6">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-[#10e87a]/14 blur-3xl"
+      />
+      <div className="relative flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-[22px] font-extrabold tracking-[-0.025em] text-white sm:text-[28px]">
               Presidential results{data.selectedState ? " · " + data.selectedState.name : ""}
             </h1>
             {data.selectedState && (
               <button
                 type="button"
                 onClick={onClearState}
-                className="cursor-pointer rounded-sm border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent"
+                className="cursor-pointer rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-medium text-white transition-colors hover:bg-white/[0.12]"
               >
                 All Nigeria ×
               </button>
             )}
           </div>
-          <p className="mt-1 text-[12.5px] text-muted-foreground">
-            To win: plurality + <span className="font-semibold text-foreground">≥25% in 24 of 37</span> (36 states + FCT)
-            <span className="mx-2 text-border">·</span>
-            <span className="font-mono tabular-nums">
-              {fmt(scopeTally.verified)} verified · {fmt(scopeTally.pending)} pending · {fmt(scopeTally.disputed)} disputed
-            </span>
+          <p className="mt-1 text-[12.5px] text-slate-300/90">
+            To win: plurality + <span className="font-semibold text-white">≥25% in 24 of 37</span> (36 states + FCT)
           </p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] font-semibold tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#10e87a]/30 bg-[#10e87a]/10 px-2.5 py-0.5 text-[#6bf8ac]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#10e87a]" />
+              {fmt(scopeTally.verified)} verified
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-400/10 px-2.5 py-0.5 text-amber-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
+              {fmt(scopeTally.pending)} pending
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/30 bg-rose-500/10 px-2.5 py-0.5 text-rose-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
+              {fmt(scopeTally.disputed)} disputed
+            </span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="hidden border-r border-border pr-3 text-right sm:block">
-            <span className="label-caps block">Reporting</span>
-            <span className="font-mono text-[15px] font-bold tabular-nums text-foreground">
+        <div className="flex items-center gap-2.5">
+          <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3 py-1.5 text-right">
+            <span className="block text-[9.5px] font-semibold uppercase tracking-[0.12em] text-slate-400">Reporting</span>
+            <span className="font-mono text-[15px] font-extrabold leading-tight tabular-nums text-white">
               {scopeTally.puTotal ? pct(scopeTally.reported, scopeTally.puTotal) : "0.0%"}
             </span>
           </div>
@@ -763,7 +834,7 @@ export default function HeroScoreboard({
       </div>
 
       {c1 && c2 && (
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:mt-5 sm:grid-cols-2 sm:gap-4">
+        <div className="relative mt-4 grid grid-cols-1 gap-3 sm:mt-5 sm:grid-cols-2 sm:gap-4">
           <CandidatePortraitPanel
             c={c1}
             votes={scopeTally.votes[c1.party] ?? 0}
@@ -771,7 +842,7 @@ export default function HeroScoreboard({
             spreadUnits={u1}
             spreadThreshold={threshold}
             spreadUnitWord="states"
-            align="left"
+            isLeading={(scopeTally.votes[c1.party] ?? 0) >= (scopeTally.votes[c2.party] ?? 0)}
             onSelect={() =>
               onSelectCandidate?.({
                 candidate: c1,
@@ -793,7 +864,7 @@ export default function HeroScoreboard({
             spreadUnits={u2}
             spreadThreshold={threshold}
             spreadUnitWord="states"
-            align="right"
+            isLeading={(scopeTally.votes[c2.party] ?? 0) > (scopeTally.votes[c1.party] ?? 0)}
             onSelect={() =>
               onSelectCandidate?.({
                 candidate: c2,
@@ -830,22 +901,25 @@ export default function HeroScoreboard({
         />
       )}
 
-      {/* Unboxed zero-pill bottom ticker for remaining candidates */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-[12px]">
-        <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
-          <span className="font-medium text-foreground">Others ({others.length})</span>
-          <span className="text-border">·</span>
-          <span className="font-mono font-semibold tabular-nums text-foreground">{fmt(othersVotes)} votes</span>
-          <span className="font-mono tabular-nums">
-            ({scopeTally.totalValid ? pct(othersVotes, scopeTally.totalValid) : "0.0%"})
+      {/* Scannable pill strip for remaining candidates */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-white/10 pt-3.5 text-[12px]">
+        <div className="flex flex-wrap items-center gap-2 text-slate-400">
+          <span className="font-semibold text-white">Others ({others.length})</span>
+          <span className="text-white/20">·</span>
+          <span className="font-mono font-bold tabular-nums text-white">{fmt(othersVotes)} votes</span>
+          <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums text-slate-300">
+            {scopeTally.totalValid ? pct(othersVotes, scopeTally.totalValid) : "0.0%"}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11.5px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
           {others.slice(0, 5).map((c) => (
-            <span key={c.party} className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <span className="h-2 w-2 rounded-xs" style={{ backgroundColor: PARTY_BY_ID[c.party]?.color ?? "#94a3b8" }} />
-              <span className="font-semibold text-foreground">{c.party}</span>
-              <span className="font-mono tabular-nums">{fmt(scopeTally.votes[c.party] ?? 0)}</span>
+            <span
+              key={c.party}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1"
+            >
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: PARTY_BY_ID[c.party]?.color ?? "#94a3b8" }} />
+              <span className="font-bold text-white">{c.party}</span>
+              <span className="font-mono tabular-nums text-slate-300">{fmt(scopeTally.votes[c.party] ?? 0)}</span>
             </span>
           ))}
         </div>
